@@ -52,6 +52,11 @@ class _StudentExamPageState extends State<StudentExamPage> {
     _loadExam();
   }
 
+  String _faDigits(String value) => value.replaceAllMapped(
+        RegExp(r'[0-9]'),
+        (match) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(match.group(0)!)],
+      );
+
   DateTime? _parseScheduleDate(dynamic value) {
     if (value == null) return null;
     return DateTime.tryParse(value.toString());
@@ -63,7 +68,10 @@ class _StudentExamPageState extends State<StudentExamPage> {
       final exams = ParseApi.dataList(schedule);
       Map<String, dynamic>? scheduledExam;
       for (final item in exams) {
-        if (int.tryParse((item['id'] ?? '').toString()) == widget.examId) {
+        final scheduledExamId = int.tryParse(
+          (item['exam_id'] ?? item['examId'] ?? item['id'] ?? '').toString(),
+        );
+        if (scheduledExamId == widget.examId) {
           scheduledExam = item;
           break;
         }
@@ -224,7 +232,7 @@ class _StudentExamPageState extends State<StudentExamPage> {
   String get _timeLabel {
     final minutes = _remaining.inMinutes.remainder(60).toString().padLeft(2, '0');
     final seconds = _remaining.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return '${_remaining.inHours.toString().padLeft(2, '0')}:$minutes:$seconds';
+    return _faDigits('${_remaining.inHours.toString().padLeft(2, '0')}:$minutes:$seconds');
   }
 
   String _typeLabel(String value) => ({
@@ -580,9 +588,9 @@ class _StudentExamPageState extends State<StudentExamPage> {
         : _startsAt!.difference(DateTime.now());
     final safeRemaining = remaining.isNegative ? Duration.zero : remaining;
     final days = safeRemaining.inDays;
-    final hours = safeRemaining.inHours.remainder(24).toString().padLeft(2, '0');
-    final minutes = safeRemaining.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final seconds = safeRemaining.inSeconds.remainder(60).toString().padLeft(2, '0');
+    final hours = _faDigits(safeRemaining.inHours.remainder(24).toString().padLeft(2, '0'));
+    final minutes = _faDigits(safeRemaining.inMinutes.remainder(60).toString().padLeft(2, '0'));
+    final seconds = _faDigits(safeRemaining.inSeconds.remainder(60).toString().padLeft(2, '0'));
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -606,13 +614,33 @@ class _StudentExamPageState extends State<StudentExamPage> {
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Color(0xFF77858E), height: 1.7)),
               const SizedBox(height: 20),
-              Text(
-                days > 0 ? '$days روز و $hours:$minutes:$seconds' : '$hours:$minutes:$seconds',
-                textDirection: TextDirection.ltr,
-                style: const TextStyle(
-                    color: Color(0xFF168F89),
-                    fontSize: 25,
-                    fontWeight: FontWeight.w900),
+              Directionality(
+                textDirection: TextDirection.rtl,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (days > 0) ...[
+                      Text(
+                        '${_faDigits(days.toString())} روز',
+                        style: const TextStyle(
+                          color: Color(0xFF168F89),
+                          fontSize: 21,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Text(
+                      '$hours:$minutes:$seconds',
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(
+                        color: Color(0xFF168F89),
+                        fontSize: 25,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 6),
               const Text('زمان باقی‌مانده تا شروع آزمون',
