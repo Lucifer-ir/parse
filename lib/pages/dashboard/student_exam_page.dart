@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter/material.dart';
@@ -45,6 +46,7 @@ class _StudentExamPageState extends State<StudentExamPage> {
   bool _completed = false;
   String? _error;
   Map<String, dynamic>? _result;
+  int? _responseId;
 
   @override
   void initState() {
@@ -68,10 +70,8 @@ class _StudentExamPageState extends State<StudentExamPage> {
       final exams = ParseApi.dataList(schedule);
       Map<String, dynamic>? scheduledExam;
       for (final item in exams) {
-        final scheduledExamId = int.tryParse(
-          (item['exam_id'] ?? item['examId'] ?? item['id'] ?? '').toString(),
-        );
-        if (scheduledExamId == widget.examId) {
+        final id = int.tryParse((item['id'] ?? '').toString());
+        if (id == widget.examId) {
           scheduledExam = item;
           break;
         }
@@ -83,6 +83,14 @@ class _StudentExamPageState extends State<StudentExamPage> {
       _startsAt = _parseScheduleDate(scheduledExam['start_at']);
       _closesAt = _parseScheduleDate(scheduledExam['due_at']);
       final availability = (scheduledExam['availability'] ?? '').toString();
+
+      final responseCount = int.tryParse(
+            (scheduledExam['response_count'] ?? 0).toString(),
+          ) ??
+          0;
+      if (responseCount > 0) {
+        throw ApiException('پاسخ این آزمون قبلاً ثبت شده است و امکان ورود مجدد وجود ندارد.');
+      }
 
       if (availability == 'upcoming' ||
           (_startsAt != null && DateTime.now().isBefore(_startsAt!))) {
@@ -104,33 +112,33 @@ class _StudentExamPageState extends State<StudentExamPage> {
         throw ApiException('مهلت شرکت در این آزمون به پایان رسیده است.');
       }
 
-      final detail = await ParseApi.get('exams/${widget.examId}');
-      final exam = Map<String, dynamic>.from(detail['exam'] as Map);
-      final rows = (exam['questions'] as List? ?? const [])
-          .whereType<Map>()
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList();
-      if (rows.isEmpty) throw ApiException('این آزمون هنوز سؤال منتشرشده ندارد.');
-
-      final started = await ParseApi.post('exams/${widget.examId}/start', {});
-      final attempt = Map<String, dynamic>.from(started['attempt'] as Map);
-      final saved = started['answers'];
-      if (saved is Map) {
-        for (final entry in saved.entries) {
-          final id = int.tryParse(entry.key.toString());
-          if (id == null) continue;
-          _answers[id] = entry.value;
-          if (entry.value is Map && entry.value['file_name'] != null) {
-            _audioNames[id] = entry.value['file_name'].toString();
-          }
+      // Student endpoint: GET /exams/{id}/questions
+      final detail = await ParseApi.get('exams/${widget.examId}/questions');
+      final rows = ParseApi.dataList(detail).map((item) {
+        final question = Map<String, dynamic>.from(item);
+        question['question_text'] ??= question['text'] ?? '';
+        if ((question['audio_ready'] == true ||
+                question['audio_ready'].toString() == '1') &&
+            (question['audio_url'] ?? '').toString().isEmpty) {
+          question['audio_url'] = 'questions/${question['id']}/audio';
         }
+        return question;
+      }).toList();
+
+      if (rows.isEmpty) {
+        throw ApiException('این آزمون هنوز سؤال منتشرشده ندارد.');
       }
-      final rawExpiry = attempt['expires_at']?.toString();
-      _expiresAt = rawExpiry == null
-          ? null
-          : DateTime.tryParse(rawExpiry.endsWith('Z') || rawExpiry.contains('+')
-              ? rawExpiry
-              : '${rawExpiry}Z')?.toUtc();
+
+      final durationMinutes =
+          int.tryParse((scheduledExam['duration_minutes'] ?? 0).toString()) ?? 0;
+      if (durationMinutes > 0) {
+        final durationEnd = DateTime.now().add(Duration(minutes: durationMinutes));
+        _expiresAt = _closesAt != null && _closesAt!.isBefore(durationEnd)
+            ? _closesAt
+            : durationEnd;
+      } else {
+        _expiresAt = _closesAt;
+      }
       if (_expiresAt == null) {
         throw ApiException('زمان پایان آزمون از سرور دریافت نشد.');
       }
@@ -153,50 +161,18 @@ class _StudentExamPageState extends State<StudentExamPage> {
     }
   }
 
-
   void _scheduleSave(int questionId) {
-    _saveTimers[questionId]?.cancel();
-    _saveTimers[questionId] = Timer(const Duration(milliseconds: 450), () {
-      _saveQuestion(questionId);
-    });
+    // This backend stores exam answers in one final submission.
+    // Keep answers in memory while the student is taking the exam.
   }
 
-  Future<bool> _saveQuestion(int questionId) async {
-    if (!_answers.containsKey(questionId) || _answers[questionId] == null) {
-      return true;
-    }
-    while (_saving[questionId] == true) {
-      await Future<void>.delayed(const Duration(milliseconds: 40));
-    }
-    _saving[questionId] = true;
-    try {
-      await ParseApi.post('exams/${widget.examId}/answers', {
-        'question_id': questionId,
-        'answer': _answers[questionId],
-      });
-      return true;
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('ذخیره پاسخ ناموفق بود: $error')),
-        );
-      }
-      return false;
-    } finally {
-      _saving[questionId] = false;
-    }
-  }
+  Future<bool> _saveQuestion(int questionId) async => true;
 
   Future<void> _flushAnswers() async {
     for (final timer in _saveTimers.values) {
       timer.cancel();
     }
     _saveTimers.clear();
-    for (final questionId in _answers.keys.toList()) {
-      if (!await _saveQuestion(questionId)) {
-        throw ApiException('ذخیره پاسخ‌ها کامل نشد. اتصال را بررسی و دوباره تلاش کنید.');
-      }
-    }
   }
 
   void _startTimer() {
@@ -279,19 +255,18 @@ class _StudentExamPageState extends State<StudentExamPage> {
       if (bytes == null || bytes.isEmpty) {
         throw ApiException('خواندن فایل انتخاب‌شده ممکن نشد. فایل دیگری انتخاب کنید.');
       }
-      setState(() => _audioUploading.add(questionId));
-      final uploaded = await ParseApi.uploadFile(
-        'exams/${widget.examId}/audio/$questionId',
-        bytes: bytes,
-        filename: file.name,
-      );
+      final directory = await getTemporaryDirectory();
+      final localPath = '${directory.path}/parse_exam_${widget.examId}_question_${questionId}_${file.name}';
+      await File(localPath).writeAsBytes(bytes, flush: true);
       if (!mounted) return;
       setState(() {
-        _audioNames[questionId] = (uploaded['file_name'] ?? file.name).toString();
+        _recordedPaths[questionId] = localPath;
+        _audioNames[questionId] = file.name;
+        _answers[questionId] = 'audio';
         _audioUploading.remove(questionId);
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('پاسخ صوتی آزمون ذخیره شد.')),
+        const SnackBar(content: Text('فایل صوتی آماده ارسال همراه با ثبت نهایی آزمون است.')),
       );
     } catch (error) {
       if (!mounted) return;
@@ -362,16 +337,14 @@ class _StudentExamPageState extends State<StudentExamPage> {
   Future<void> _sendRecordedSpeaking(int id) async {
     final path = _recordedPaths[id];
     if (path == null) return;
-    try {
-      if (mounted) setState(() => _audioUploading.add(id));
-      if (mounted) setState(() {
-        _recordedPaths[id] = path;
-        _audioNames[id] = path.split('/').last;
-        _answers[id] = 'audio';
-        _audioUploading.remove(id);
-      });
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('فایل صوتی برای ارسال نهایی آماده شد.')));
-    } catch (e) { if (mounted) setState(() => _audioUploading.remove(id)); if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ارسال ناموفق: $e'))); }
+    if (!mounted) return;
+    setState(() {
+      _answers[id] = 'audio';
+      _audioNames[id] = path.split('/').last;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('پاسخ صوتی برای ارسال همراه با ثبت نهایی آماده شد.')),
+    );
   }
 
   Widget _questionInput(Map<String, dynamic> question) {
@@ -509,10 +482,62 @@ class _StudentExamPageState extends State<StudentExamPage> {
     setState(() => _submitting = true);
     try {
       await _flushAnswers();
-      final response = await ParseApi.post(
-        'exams/${widget.examId}/submit',
-        {},
-      );
+      final submittedAnswers = <Map<String, dynamic>>[];
+      for (final question in _questions) {
+        final questionId = int.tryParse(question['id'].toString());
+        if (questionId == null) continue;
+        final answer = _answers[questionId];
+        String answerText = '';
+        if (answer != null && answer != 'audio') {
+          final type = (question['question_type'] ?? '').toString();
+          if (type == 'multiple_choice') {
+            final options = _options(question['options_json'] ?? question['options']);
+            final selected = options.where((option) =>
+                _optionId(option, options.indexOf(option)) == answer.toString());
+            answerText = selected.isEmpty ? answer.toString() : _optionText(selected.first);
+          } else if (type == 'true_false') {
+            answerText = answer.toString();
+          } else if (answer is String) {
+            answerText = answer;
+          } else {
+            answerText = jsonEncode(answer);
+          }
+        }
+        submittedAnswers.add({
+          'question_id': questionId,
+          'answer_text': answerText,
+        });
+      }
+
+      // Create the response once; keep its ID so failed audio uploads can be retried
+      // without creating a duplicate response row.
+      if (_responseId == null) {
+        final response = await ParseApi.post('exam-responses', {
+          'exam_id': widget.examId,
+          'answers': submittedAnswers,
+        });
+        _responseId = int.tryParse(
+          (response['response_id'] ?? ParseApi.dataMap(response)['response_id'] ?? '').toString(),
+        );
+        if (_responseId == null) {
+          throw ApiException('آزمون ارسال شد اما شناسه پاسخ‌نامه از سرور دریافت نشد.');
+        }
+        _result = response;
+      }
+
+      // Audio files are uploaded only after the response rows exist.
+      for (final entry in _recordedPaths.entries) {
+        final file = File(entry.value);
+        if (!await file.exists()) continue;
+        final bytes = await file.readAsBytes();
+        if (bytes.isEmpty) continue;
+        await ParseApi.uploadFile(
+          'exam-responses/$_responseId/audio',
+          bytes: bytes,
+          filename: file.uri.pathSegments.last,
+          fields: {'question_id': entry.key.toString()},
+        );
+      }
       _timer?.cancel();
       if (!mounted) return;
       setState(() {
@@ -734,9 +759,12 @@ class _StudentExamPageState extends State<StudentExamPage> {
   }
 
   Widget _resultView() {
-    final score = _result?['score'] ?? 0;
-    final total = _result?['total_points'] ?? 0;
-    final pending = _result?['pending_manual_review'] ?? 0;
+    final grading = _result?['grading'] is Map
+        ? Map<String, dynamic>.from(_result!['grading'] as Map)
+        : <String, dynamic>{};
+    final score = grading['score'] ?? grading['total_score'] ?? _result?['score'] ?? 'در انتظار تصحیح';
+    final total = grading['max_score'] ?? grading['total_points'] ?? _result?['total_points'] ?? '—';
+    final pending = grading['pending_manual_review'] ?? grading['pending'] ?? 0;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -749,7 +777,7 @@ class _StudentExamPageState extends State<StudentExamPage> {
             const SizedBox(height: 16),
             const Text('آزمون با موفقیت ثبت شد', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
             const SizedBox(height: 10),
-            Text('نمره خودکار: $score از $total', style: const TextStyle(fontSize: 15)),
+            Text('نمره: $score از $total', style: const TextStyle(fontSize: 15)),
             const SizedBox(height: 8),
             Text(pending > 0 ? '$pending پاسخ برای بررسی مدرس باقی مانده است.' : 'همه پاسخ‌ها به‌صورت خودکار بررسی شدند.'),
             const SizedBox(height: 20),
