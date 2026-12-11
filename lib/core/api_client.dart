@@ -17,42 +17,69 @@ class ApiException implements Exception {
 }
 
 class ParseApi {
-  static const Duration _requestTimeout =
-      Duration(seconds: ParseConfig.requestTimeoutSeconds);
-
-  static String _errorMessage(dynamic decoded, int statusCode) {
-    if (decoded is Map) {
-      for (final key in ['message', 'detail', 'error']) {
-        final value = decoded[key];
-        if (value is String && value.trim().isNotEmpty) return value.trim();
-        if (value is Map) {
-          final nested = value['message'] ?? value['detail'];
-          if (nested is String && nested.trim().isNotEmpty) return nested.trim();
-        }
-      }
-    }
-    return 'درخواست با خطای سرور مواجه شد (HTTP $statusCode).';
-  }
+  static const Duration _requestTimeout = Duration(seconds: ParseConfig.requestTimeoutSeconds);
+  static const String _cookieKey = 'parse_session_cookie';
+  static const String _csrfKey = 'parse_csrf_token';
 
   static Uri uri(String path) {
     final base = ParseConfig.apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     if (base.isEmpty) throw ApiException('آدرس اتصال به سرور تنظیم نشده است.');
     final suffix = path.replaceAll(RegExp(r'^/+'), '');
     final result = Uri.parse('$base/$suffix');
-    if (!result.hasAuthority ||
-        (result.scheme != 'https' && result.scheme != 'http')) {
+    if (!result.hasAuthority || !['https', 'http'].contains(result.scheme)) {
       throw ApiException('آدرس سرور معتبر نیست.');
     }
     return result;
   }
 
-  static Future<Map<String, String>> authHeaders() async {
+  static String _errorMessage(dynamic decoded, int statusCode) {
+    if (decoded is Map) {
+      final error = decoded['error'];
+      if (error is Map && error['message'] is String) return error['message'].toString();
+      for (final key in ['message', 'detail', 'error']) {
+        final value = decoded[key];
+        if (value is String && value.trim().isNotEmpty) return value.trim();
+      }
+    }
+    return 'درخواست با خطای سرور مواجه شد (HTTP $statusCode).';
+  }
+
+  static Future<Map<String, String>> authHeaders({bool mutation = false}) async {
     final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('parse_access_token');
+    final cookie = prefs.getString(_cookieKey);
+    final csrf = prefs.getString(_csrfKey);
     return <String, String>{
       'X-Parse-Platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
-      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+      if (cookie != null && cookie.isNotEmpty) 'Cookie': cookie,
+      if (mutation && csrf != null && csrf.isNotEmpty) 'X-CSRF-Token': csrf,
     };
+  }
+
+  static Future<void> _captureSession(Map<String, String> headers) async {
+    final prefs = await SharedPreferences.getInstance();
+    final setCookie = headers.entries
+        .where((entry) => entry.key.toLowerCase() == 'set-cookie')
+        .map((entry) => entry.value)
+        .join('; ');
+    final match = RegExp(r'(parse_academy_session=[^;]+)').firstMatch(setCookie);
+    if (match != null) await prefs.setString(_cookieKey, match.group(1)!);
+  }
+
+  static Map<String, dynamic> _decode(String body, int statusCode) {
+    dynamic decoded = <String, dynamic>{};
+    if (body.trim().isNotEmpty) {
+      try {
+        decoded = jsonDecode(body);
+      } on FormatException {
+        throw ApiException('پاسخ سرور قابل‌خواندن نیست (HTTP $statusCode).', statusCode);
+      }
+    }
+    if (statusCode < 200 || statusCode >= 300 ||
+        (decoded is Map && decoded['ok'] == false)) {
+      throw ApiException(_errorMessage(decoded, statusCode), statusCode);
+    }
+    if (decoded is! Map) throw ApiException('ساختار پاسخ سرور معتبر نیست.', statusCode);
+    return Map<String, dynamic>.from(decoded);
   }
 
   static Future<Map<String, dynamic>> request(
@@ -61,38 +88,23 @@ class ParseApi {
     Map<String, dynamic>? data,
   }) async {
     try {
-      final requestUri = uri(path);
-      final headers = <String, String>{
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        ...await authHeaders(),
-      };
-      final request = http.Request(method, requestUri)..headers.addAll(headers);
-      if (data != null) request.body = jsonEncode(data);
+      final mutation = !['GET', 'HEAD', 'OPTIONS'].contains(method.toUpperCase());
+      final request = http.Request(method, uri(path));
+      request.headers.addAll(await authHeaders(mutation: mutation));
+      if (data != null) {
+        request.headers['Content-Type'] = 'application/json';
+        request.body = jsonEncode(data);
+      }
       final response = await request.send().timeout(_requestTimeout);
+      await _captureSession(response.headers);
       final body = await response.stream.bytesToString().timeout(_requestTimeout);
-      dynamic decoded = <String, dynamic>{};
-      if (body.trim().isNotEmpty) {
-        try {
-          decoded = jsonDecode(body);
-        } on FormatException {
-          throw ApiException(
-            'پاسخ سرور قابل‌خواندن نیست (HTTP ${response.statusCode}).',
-            response.statusCode,
-          );
-        }
-      }
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw ApiException(_errorMessage(decoded, response.statusCode), response.statusCode);
-      }
-      if (decoded is Map) return Map<String, dynamic>.from(decoded);
-      return <String, dynamic>{};
+      return _decode(body, response.statusCode);
     } on ApiException {
       rethrow;
     } on TimeoutException {
       throw ApiException('پاسخ سرور بیش از حد طول کشید. اتصال اینترنت را بررسی و دوباره تلاش کنید.');
     } catch (_) {
-      throw ApiException('ارتباط با سرور Parse برقرار نشد. اتصال اینترنت یا آدرس API را بررسی کنید.');
+      throw ApiException('ارتباط با سرور پارسه برقرار نشد. آدرس API یا اینترنت را بررسی کنید.');
     }
   }
 
@@ -101,35 +113,24 @@ class ParseApi {
     required Uint8List bytes,
     required String filename,
     String fieldName = 'audio',
+    Map<String, String>? fields,
   }) async {
-    if (bytes.isEmpty) throw ApiException('فایل صوتی خالی است.');
-    if (bytes.length > 15 * 1024 * 1024) {
-      throw ApiException('حجم فایل صوتی نباید بیشتر از ۱۵ مگابایت باشد.');
-    }
+    if (bytes.isEmpty) throw ApiException('فایل انتخاب‌شده خالی است.');
     try {
       final request = http.MultipartRequest('POST', uri(path));
-      request.headers.addAll(await authHeaders());
-      request.headers['Accept'] = 'application/json';
+      request.headers.addAll(await authHeaders(mutation: true));
+      if (fields != null) request.fields.addAll(fields);
       request.files.add(http.MultipartFile.fromBytes(fieldName, bytes, filename: filename));
-      final streamed = await request.send().timeout(_requestTimeout);
-      final body = await streamed.stream.bytesToString().timeout(_requestTimeout);
-      dynamic decoded = <String, dynamic>{};
-      if (body.trim().isNotEmpty) {
-        try { decoded = jsonDecode(body); }
-        on FormatException {
-          throw ApiException('پاسخ سرور قابل‌خواندن نیست (HTTP ${streamed.statusCode}).', streamed.statusCode);
-        }
-      }
-      if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
-        throw ApiException(_errorMessage(decoded, streamed.statusCode), streamed.statusCode);
-      }
-      return decoded is Map ? Map<String, dynamic>.from(decoded) : <String, dynamic>{};
+      final response = await request.send().timeout(_requestTimeout);
+      await _captureSession(response.headers);
+      final body = await response.stream.bytesToString().timeout(_requestTimeout);
+      return _decode(body, response.statusCode);
     } on ApiException {
       rethrow;
     } on TimeoutException {
-      throw ApiException('زمان بارگذاری فایل صوتی تمام شد. دوباره تلاش کنید.');
+      throw ApiException('زمان بارگذاری فایل تمام شد. دوباره تلاش کنید.');
     } catch (_) {
-      throw ApiException('بارگذاری فایل صوتی به سرور انجام نشد.');
+      throw ApiException('بارگذاری فایل به سرور انجام نشد.');
     }
   }
 
@@ -137,12 +138,34 @@ class ParseApi {
   static Future<Map<String, dynamic>> post(String path, Map<String, dynamic> data) =>
       request('POST', path, data: data);
 
-  static Future<void> saveToken(String token) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('parse_access_token', token);
+  static Map<String, dynamic> dataMap(Map<String, dynamic> response) {
+    final value = response['data'];
+    return value is Map ? Map<String, dynamic>.from(value) : response;
   }
-  static Future<void> clearToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('parse_access_token');
+
+  static List<Map<String, dynamic>> dataList(Map<String, dynamic> response) {
+    final value = response['data'] ?? response['rows'] ?? response['items'] ?? [];
+    if (value is! List) return [];
+    return value.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
   }
+
+  static Future<Map<String, String>> mediaHeaders() async {
+    final prefs = await SharedPreferences.getInstance();
+    final cookie = prefs.getString(_cookieKey);
+    return <String, String>{if (cookie != null && cookie.isNotEmpty) 'Cookie': cookie};
+  }
+
+  static Future<void> saveSession({required String csrf}) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_csrfKey, csrf);
+  }
+
+  static Future<void> clearSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_cookieKey);
+    await prefs.remove(_csrfKey);
+  }
+
+  static Future<void> saveToken(String token) => saveSession(csrf: token);
+  static Future<void> clearToken() => clearSession();
 }
