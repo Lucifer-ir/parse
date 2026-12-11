@@ -109,9 +109,9 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _loading = true);
     try {
       final result = await ParseApi.post('auth/login', {'username': _username.text.trim(), 'password': _password.text});
-      final csrf = result['csrf']?.toString();
-      if (csrf == null || csrf.isEmpty) throw ApiException('توکن امنیتی از سرور دریافت نشد.');
-      await ParseApi.saveSession(csrf: csrf);
+      final token = result['token']?.toString();
+      if (token == null || token.isEmpty) throw ApiException('توکن ورود از سرور دریافت نشد.');
+      await ParseApi.saveToken(token);
       if (!mounted) return;
       setState(() => _loading = false);
       _showInContainerSnack('ورود موفق! به پارسه خوش آمدی 👋');
