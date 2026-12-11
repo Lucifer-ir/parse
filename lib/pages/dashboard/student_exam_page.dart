@@ -541,7 +541,7 @@ class _StudentExamPageState extends State<StudentExamPage> {
       _timer?.cancel();
       if (!mounted) return;
       setState(() {
-        _result = response;
+        _result ??= <String, dynamic>{};
         _completed = true;
         _attemptStarted = false;
         _submitting = false;
