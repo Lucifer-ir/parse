@@ -232,9 +232,7 @@ class _StudentExamPageState extends State<StudentExamPage> {
 
   Uri _mediaUri(String rawUrl) {
     final raw = rawUrl.trim();
-    final path = raw.startsWith('http') ? Uri.parse(raw).path : raw;
-    final filePath = path.replaceFirst(RegExp(r'^/?api/?'), '').replaceFirst(RegExp(r'^/+'), '');
-    return Uri.https('panel.aiparseh.ir', '/$filePath');
+    return raw.startsWith('http') ? Uri.parse(raw) : ParseApi.uri(raw);
   }
 
   Future<void> _playAudioPrompt(int questionId, String rawUrl) async {
@@ -250,7 +248,7 @@ class _StudentExamPageState extends State<StudentExamPage> {
       final uri = _mediaUri(rawUrl.trim());
       await _audioPlayer.stop();
       if (mounted) setState(() { _playingPromptId = questionId; _promptPlaying = false; });
-      await _audioPlayer.setUrl(uri.toString());
+      await _audioPlayer.setUrl(uri.toString(), headers: await ParseApi.mediaHeaders());
       await _audioPlayer.play();
       if (mounted) setState(() => _promptPlaying = true);
     } catch (error) {

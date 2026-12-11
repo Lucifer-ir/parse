@@ -125,8 +125,8 @@ class _ExamsPageState extends State<ExamsPage> {
 
   Future<void> _loadExams() async {
     try {
-      final response = await ParseApi.get('exams');
-      final rows = (response['rows'] as List? ?? const []).whereType<Map>();
+      final response = await ParseApi.get('student/exams');
+      final rows = ParseApi.dataList(response);
       const colors = [Color(0xFF168F89), Color(0xFF426B9A), Color(0xFF98734B), Color(0xFF7B6A9B)];
       final items = rows.map((row) {
         final id = int.tryParse((row['id'] ?? '').toString()) ?? 0;
@@ -139,7 +139,7 @@ class _ExamsPageState extends State<ExamsPage> {
           level: (row['level'] ?? '—').toString(),
           duration: '$duration دقیقه',
           questions: '$count سؤال',
-          status: (row['attempt_status'] ?? '') == 'in_progress' ? 'تکمیل نشده' : ((row['attempt_status'] ?? '') != '' ? 'انجام شده' : 'آماده شروع'),
+          status: (int.tryParse((row['response_count'] ?? '0').toString()) ?? 0) > 0 ? 'انجام شده' : ((row['availability'] ?? '') == 'available' ? 'آماده شروع' : 'تکمیل نشده'),
           color: colors[id % colors.length],
         );
       }).where((item) => item.id != null && item.id! > 0).toList();
