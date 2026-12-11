@@ -76,10 +76,10 @@ jobs:
             -destkeypass verify-pass-123456 -destalias "$KEY_ALIAS" -noprompt >/dev/null
 
       - name: Build universal release APK
-        run: flutter build apk --release --no-tree-shake-icons --obfuscate --split-debug-info=debug_symbols --dart-define=PARSE_API_URL=https://api.aiparseh.ir/api
+        run: flutter build apk --release --no-tree-shake-icons --obfuscate --split-debug-info=debug_symbols --dart-define=PARSE_API_URL=https://admin.aiparseh.ir/api/v1
 
       - name: Build Google Play AAB
-        run: flutter build appbundle --release --no-tree-shake-icons --obfuscate --split-debug-info=debug_symbols --dart-define=PARSE_API_URL=https://api.aiparseh.ir/api
+        run: flutter build appbundle --release --no-tree-shake-icons --obfuscate --split-debug-info=debug_symbols --dart-define=PARSE_API_URL=https://admin.aiparseh.ir/api/v1
 
       - name: Prepare outputs
         run: |
