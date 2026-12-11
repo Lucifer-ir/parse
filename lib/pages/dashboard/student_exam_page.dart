@@ -279,7 +279,7 @@ class _StudentExamPageState extends State<StudentExamPage> {
       if (!await file.exists()) throw ApiException('فایل ضبط‌شده در حافظه موقت موجود نیست.');
       final bytes = await file.readAsBytes();
       if (mounted) setState(() {
-        _audioBytes[id] = bytes;
+        _recordedPaths[id] = path;
         _audioNames[id] = path.split('/').last;
         _answers[id] = 'audio';
       });
@@ -292,9 +292,8 @@ class _StudentExamPageState extends State<StudentExamPage> {
     if (path == null) return;
     try {
       if (mounted) setState(() => _audioUploading.add(id));
-      final bytes = await File(path).readAsBytes();
       if (mounted) setState(() {
-        _audioBytes[id] = bytes;
+        _recordedPaths[id] = path;
         _audioNames[id] = path.split('/').last;
         _answers[id] = 'audio';
         _audioUploading.remove(id);
