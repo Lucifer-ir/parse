@@ -129,7 +129,10 @@ class _ExamsPageState extends State<ExamsPage> {
       final rows = ParseApi.dataList(response);
       const colors = [Color(0xFF168F89), Color(0xFF426B9A), Color(0xFF98734B), Color(0xFF7B6A9B)];
       final items = rows.map((row) {
-        final id = int.tryParse((row['id'] ?? '').toString()) ?? 0;
+        final id = int.tryParse(
+              (row['exam_id'] ?? row['examId'] ?? row['id'] ?? '').toString(),
+            ) ??
+            0;
         final duration = int.tryParse((row['duration_minutes'] ?? '0').toString()) ?? 0;
         final count = int.tryParse((row['question_count'] ?? '0').toString()) ?? 0;
         return ExamItem(
@@ -589,7 +592,7 @@ class _ExamCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const Icon(Icons.chevron_left_rounded,
+                  const Icon(Icons.chevron_right_rounded,
                       color: ExamColors.textGray, size: 22),
                 ],
               ),
@@ -672,7 +675,7 @@ class _ExamCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 4),
-                        Icon(Icons.arrow_back_rounded,
+                        Icon(Icons.arrow_forward_rounded,
                             color: exam.color, size: 14),
                       ],
                     )
