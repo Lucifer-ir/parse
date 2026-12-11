@@ -35,7 +35,10 @@ class _StudentExamPageState extends State<StudentExamPage> {
   List<Map<String, dynamic>> _questions = [];
   int _index = 0;
   DateTime? _expiresAt;
+  DateTime? _startsAt;
+  DateTime? _closesAt;
   Timer? _timer;
+  bool _waitingForStart = false;
   bool _loading = true;
   bool _submitting = false;
   bool _completed = false;
@@ -48,41 +51,69 @@ class _StudentExamPageState extends State<StudentExamPage> {
     _loadExam();
   }
 
-  DateTime? _parseUtc(dynamic value) {
+  DateTime? _parseScheduleDate(dynamic value) {
     if (value == null) return null;
-    final raw = value.toString();
-    return DateTime.tryParse(raw.endsWith('Z') ? raw : '${raw}Z')?.toUtc();
+    return DateTime.tryParse(value.toString());
   }
 
   Future<void> _loadExam() async {
     try {
-      final detail = await ParseApi.get('exams/${widget.examId}');
-      final exam = Map<String, dynamic>.from(detail['exam'] as Map);
-      final rows = (exam['questions'] as List? ?? const [])
-          .whereType<Map>()
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList();
-      if (rows.isEmpty) throw ApiException('این آزمون هنوز سؤال منتشرشده ندارد.');
-      final started = await ParseApi.post('exams/${widget.examId}/start', {});
-      final attempt = Map<String, dynamic>.from(started['attempt'] as Map);
-      final saved = started['answers'];
-      if (saved is Map) {
-        for (final entry in saved.entries) {
-          final id = int.tryParse(entry.key.toString());
-          if (id != null) {
-            _answers[id] = entry.value;
-            if (entry.value is Map && entry.value['file_name'] != null) {
-              _audioNames[id] = entry.value['file_name'].toString();
-            }
-          }
+      final schedule = await ParseApi.get('student/exams');
+      final exams = ParseApi.dataList(schedule);
+      Map<String, dynamic>? scheduledExam;
+      for (final item in exams) {
+        if (int.tryParse((item['id'] ?? '').toString()) == widget.examId) {
+          scheduledExam = item;
+          break;
         }
       }
-      _expiresAt = _parseUtc(attempt['expires_at']);
-      if (_expiresAt == null) throw ApiException('زمان پایان آزمون از سرور دریافت نشد.');
+      if (scheduledExam == null) {
+        throw ApiException('این آزمون در برنامه آزمون‌های شما پیدا نشد.');
+      }
+
+      _startsAt = _parseScheduleDate(scheduledExam['start_at']);
+      _closesAt = _parseScheduleDate(scheduledExam['due_at']);
+      final availability = (scheduledExam['availability'] ?? '').toString();
+
+      if (availability == 'upcoming' ||
+          (_startsAt != null && DateTime.now().isBefore(_startsAt!))) {
+        if (_startsAt == null) {
+          throw ApiException('زمان شروع این آزمون از سرور دریافت نشد.');
+        }
+        if (!mounted) return;
+        setState(() {
+          _waitingForStart = true;
+          _loading = false;
+          _error = null;
+        });
+        _startTimer();
+        return;
+      }
+
+      if (availability == 'expired' ||
+          (_closesAt != null && DateTime.now().isAfter(_closesAt!))) {
+        throw ApiException('مهلت شرکت در این آزمون به پایان رسیده است.');
+      }
+
+      final response = await ParseApi.get('exams/${widget.examId}/questions');
+      final rows = ParseApi.dataList(response);
+      if (rows.isEmpty) throw ApiException('این آزمون هنوز سؤال منتشرشده ندارد.');
+
+      final durationMinutes =
+          int.tryParse((scheduledExam['duration_minutes'] ?? '0').toString()) ?? 0;
+      final durationEnd = durationMinutes > 0
+          ? DateTime.now().add(Duration(minutes: durationMinutes))
+          : (_closesAt ?? DateTime.now().add(const Duration(hours: 1)));
+      _expiresAt = _closesAt != null && _closesAt!.isBefore(durationEnd)
+          ? _closesAt
+          : durationEnd;
+
       if (!mounted) return;
       setState(() {
+        _waitingForStart = false;
         _questions = rows;
         _loading = false;
+        _error = null;
       });
       _startTimer();
     } catch (error) {
@@ -103,27 +134,8 @@ class _StudentExamPageState extends State<StudentExamPage> {
   }
 
   Future<bool> _saveQuestion(int questionId) async {
-    if (!_answers.containsKey(questionId) || _answers[questionId] == null) return true;
-    while (_saving[questionId] == true) {
-      await Future<void>.delayed(const Duration(milliseconds: 40));
-    }
-    _saving[questionId] = true;
-    try {
-      await ParseApi.post('exams/' + widget.examId.toString() + '/answers', {
-        'question_id': questionId,
-        'answer': _answers[questionId],
-      });
-      return true;
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('ذخیره خودکار پاسخ انجام نشد: ' + error.toString())),
-        );
-      }
-      return false;
-    } finally {
-      _saving[questionId] = false;
-    }
+    // پاسخ‌ها تا زمان ثبت نهایی در حافظه صفحه نگهداری می‌شوند.
+    return true;
   }
 
   Future<void> _flushAnswers() async {
@@ -131,18 +143,24 @@ class _StudentExamPageState extends State<StudentExamPage> {
       timer.cancel();
     }
     _saveTimers.clear();
-    for (final questionId in _answers.keys.toList()) {
-      if (!await _saveQuestion(questionId)) {
-        throw ApiException('ذخیره یکی از پاسخ‌ها ناموفق بود. دوباره تلاش کنید.');
-      }
-    }
   }
 
   void _startTimer() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || _expiresAt == null) return;
-      if (DateTime.now().toUtc().isAfter(_expiresAt!)) {
+      if (!mounted) return;
+      if (_waitingForStart) {
+        if (_startsAt != null && !DateTime.now().isBefore(_startsAt!)) {
+          _timer?.cancel();
+          setState(() => _loading = true);
+          _loadExam();
+        } else {
+          setState(() {});
+        }
+        return;
+      }
+      if (_expiresAt == null) return;
+      if (DateTime.now().isAfter(_expiresAt!)) {
         _timer?.cancel();
         _submitExam(autoSubmit: true);
       } else {
@@ -407,7 +425,17 @@ class _StudentExamPageState extends State<StudentExamPage> {
       } else {
         await _flushAnswers();
       }
-      final response = await ParseApi.post('exams/' + widget.examId.toString() + '/submit', {});
+      final response = await ParseApi.post('exam-responses', {
+        'exam_id': widget.examId,
+        'answers': _questions.map((question) {
+          final questionId = int.tryParse((question['id'] ?? '').toString()) ?? 0;
+          final answer = _answers[questionId];
+          return {
+            'question_id': questionId,
+            'answer_text': answer is List ? answer.join(', ') : (answer ?? '').toString(),
+          };
+        }).where((answer) => (answer['question_id'] as int) > 0).toList(),
+      });
       _timer?.cancel();
       if (!mounted) return;
       setState(() {
@@ -450,9 +478,61 @@ class _StudentExamPageState extends State<StudentExamPage> {
             ? const Center(child: CircularProgressIndicator())
             : _error != null
                 ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
-                : _completed
-                    ? _resultView()
-                    : _examView(),
+                : _waitingForStart
+                    ? _waitingView()
+                    : _completed
+                        ? _resultView()
+                        : _examView(),
+      ),
+    );
+  }
+
+  Widget _waitingView() {
+    final remaining = _startsAt == null
+        ? Duration.zero
+        : _startsAt!.difference(DateTime.now());
+    final safeRemaining = remaining.isNegative ? Duration.zero : remaining;
+    final days = safeRemaining.inDays;
+    final hours = safeRemaining.inHours.remainder(24).toString().padLeft(2, '0');
+    final minutes = safeRemaining.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds = safeRemaining.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFE3E9ED)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.lock_clock_outlined, size: 52, color: Color(0xFF168F89)),
+              const SizedBox(height: 16),
+              const Text('آزمون هنوز فعال نشده است',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 8),
+              const Text('به محض رسیدن زمان شروع، سؤال‌های آزمون به‌صورت خودکار نمایش داده می‌شوند.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Color(0xFF77858E), height: 1.7)),
+              const SizedBox(height: 20),
+              Text(
+                days > 0 ? '$days روز و $hours:$minutes:$seconds' : '$hours:$minutes:$seconds',
+                textDirection: TextDirection.ltr,
+                style: const TextStyle(
+                    color: Color(0xFF168F89),
+                    fontSize: 25,
+                    fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 6),
+              const Text('زمان باقی‌مانده تا شروع آزمون',
+                  style: TextStyle(color: Color(0xFF77858E), fontSize: 12)),
+            ],
+          ),
+        ),
       ),
     );
   }
