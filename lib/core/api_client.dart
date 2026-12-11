@@ -20,6 +20,7 @@ class ParseApi {
   static const Duration _requestTimeout = Duration(seconds: ParseConfig.requestTimeoutSeconds);
   static const String _cookieKey = 'parse_session_cookie';
   static const String _csrfKey = 'parse_csrf_token';
+  static const String _tokenKey = 'parse_student_token';
 
   static Uri uri(String path) {
     final base = ParseConfig.apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
@@ -48,8 +49,10 @@ class ParseApi {
     final prefs = await SharedPreferences.getInstance();
     final cookie = prefs.getString(_cookieKey);
     final csrf = prefs.getString(_csrfKey);
+    final token = prefs.getString(_tokenKey);
     return <String, String>{
       'X-Parse-Platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
+      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
       if (cookie != null && cookie.isNotEmpty) 'Cookie': cookie,
       if (mutation && csrf != null && csrf.isNotEmpty) 'X-CSRF-Token': csrf,
     };
@@ -164,8 +167,13 @@ class ParseApi {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_cookieKey);
     await prefs.remove(_csrfKey);
+    await prefs.remove(_tokenKey);
   }
 
-  static Future<void> saveToken(String token) => saveSession(csrf: token);
+  static Future<void> saveToken(String token) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_tokenKey, token);
+  }
+
   static Future<void> clearToken() => clearSession();
 }
