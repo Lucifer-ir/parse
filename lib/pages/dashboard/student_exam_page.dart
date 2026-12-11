@@ -522,7 +522,7 @@ class _StudentExamPageState extends State<StudentExamPage> {
         if (_responseId == null) {
           throw ApiException('آزمون ارسال شد اما شناسه پاسخ‌نامه از سرور دریافت نشد.');
         }
-        _result = response;
+        _result ??= <String, dynamic>{};
       }
 
       // Audio files are uploaded only after the response rows exist.
