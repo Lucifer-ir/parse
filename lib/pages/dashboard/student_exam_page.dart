@@ -39,6 +39,7 @@ class _StudentExamPageState extends State<StudentExamPage> {
   DateTime? _closesAt;
   Timer? _timer;
   bool _waitingForStart = false;
+  bool _attemptStarted = false;
   bool _loading = true;
   bool _submitting = false;
   bool _completed = false;
@@ -95,21 +96,40 @@ class _StudentExamPageState extends State<StudentExamPage> {
         throw ApiException('مهلت شرکت در این آزمون به پایان رسیده است.');
       }
 
-      final response = await ParseApi.get('exams/${widget.examId}/questions');
-      final rows = ParseApi.dataList(response);
+      final detail = await ParseApi.get('exams/${widget.examId}');
+      final exam = Map<String, dynamic>.from(detail['exam'] as Map);
+      final rows = (exam['questions'] as List? ?? const [])
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
       if (rows.isEmpty) throw ApiException('این آزمون هنوز سؤال منتشرشده ندارد.');
 
-      final durationMinutes =
-          int.tryParse((scheduledExam['duration_minutes'] ?? '0').toString()) ?? 0;
-      final durationEnd = durationMinutes > 0
-          ? DateTime.now().add(Duration(minutes: durationMinutes))
-          : (_closesAt ?? DateTime.now().add(const Duration(hours: 1)));
-      _expiresAt = _closesAt != null && _closesAt!.isBefore(durationEnd)
-          ? _closesAt
-          : durationEnd;
+      final started = await ParseApi.post('exams/${widget.examId}/start', {});
+      final attempt = Map<String, dynamic>.from(started['attempt'] as Map);
+      final saved = started['answers'];
+      if (saved is Map) {
+        for (final entry in saved.entries) {
+          final id = int.tryParse(entry.key.toString());
+          if (id == null) continue;
+          _answers[id] = entry.value;
+          if (entry.value is Map && entry.value['file_name'] != null) {
+            _audioNames[id] = entry.value['file_name'].toString();
+          }
+        }
+      }
+      final rawExpiry = attempt['expires_at']?.toString();
+      _expiresAt = rawExpiry == null
+          ? null
+          : DateTime.tryParse(rawExpiry.endsWith('Z') || rawExpiry.contains('+')
+              ? rawExpiry
+              : '${rawExpiry}Z')?.toUtc();
+      if (_expiresAt == null) {
+        throw ApiException('زمان پایان آزمون از سرور دریافت نشد.');
+      }
 
       if (!mounted) return;
       setState(() {
+        _attemptStarted = true;
         _waitingForStart = false;
         _questions = rows;
         _loading = false;
@@ -134,8 +154,29 @@ class _StudentExamPageState extends State<StudentExamPage> {
   }
 
   Future<bool> _saveQuestion(int questionId) async {
-    // پاسخ‌ها تا زمان ثبت نهایی در حافظه صفحه نگهداری می‌شوند.
-    return true;
+    if (!_answers.containsKey(questionId) || _answers[questionId] == null) {
+      return true;
+    }
+    while (_saving[questionId] == true) {
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    }
+    _saving[questionId] = true;
+    try {
+      await ParseApi.post('exams/${widget.examId}/answers', {
+        'question_id': questionId,
+        'answer': _answers[questionId],
+      });
+      return true;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('ذخیره پاسخ ناموفق بود: $error')),
+        );
+      }
+      return false;
+    } finally {
+      _saving[questionId] = false;
+    }
   }
 
   Future<void> _flushAnswers() async {
@@ -143,6 +184,11 @@ class _StudentExamPageState extends State<StudentExamPage> {
       timer.cancel();
     }
     _saveTimers.clear();
+    for (final questionId in _answers.keys.toList()) {
+      if (!await _saveQuestion(questionId)) {
+        throw ApiException('ذخیره پاسخ‌ها کامل نشد. اتصال را بررسی و دوباره تلاش کنید.');
+      }
+    }
   }
 
   void _startTimer() {
@@ -402,7 +448,41 @@ class _StudentExamPageState extends State<StudentExamPage> {
     );
   }
 
-  Future<void> _submitExam({bool autoSubmit = false}) async {
+  Future<void> _confirmExit() async {
+    if (!_attemptStarted || _completed || _submitting) {
+      if (mounted) Navigator.of(context).maybePop();
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('خروج و ثبت نهایی آزمون'),
+        content: const Text(
+          'با خروج از آزمون، امکان ورود مجدد و تغییر پاسخ‌ها را نخواهید داشت. '
+          'پاسخ‌های ثبت‌شده ذخیره می‌شوند و آزمون به‌صورت نهایی ارسال خواهد شد. ادامه می‌دهید؟',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('لغو و بازگشت به آزمون'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('تأیید و ثبت نهایی'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _submitExam(autoSubmit: true, exitAfterSubmit: true);
+    }
+  }
+
+  Future<void> _submitExam({
+    bool autoSubmit = false,
+    bool exitAfterSubmit = false,
+  }) async {
     if (_submitting || _completed) return;
     if (!autoSubmit) {
       final ok = await showDialog<bool>(
@@ -420,29 +500,22 @@ class _StudentExamPageState extends State<StudentExamPage> {
     }
     setState(() => _submitting = true);
     try {
-      if (autoSubmit) {
-        try { await _flushAnswers(); } catch (_) { /* submit saved answers best-effort on expiry */ }
-      } else {
-        await _flushAnswers();
-      }
-      final response = await ParseApi.post('exam-responses', {
-        'exam_id': widget.examId,
-        'answers': _questions.map((question) {
-          final questionId = int.tryParse((question['id'] ?? '').toString()) ?? 0;
-          final answer = _answers[questionId];
-          return {
-            'question_id': questionId,
-            'answer_text': answer is List ? answer.join(', ') : (answer ?? '').toString(),
-          };
-        }).where((answer) => (answer['question_id'] as int) > 0).toList(),
-      });
+      await _flushAnswers();
+      final response = await ParseApi.post(
+        'exams/${widget.examId}/submit',
+        {},
+      );
       _timer?.cancel();
       if (!mounted) return;
       setState(() {
         _result = response;
         _completed = true;
+        _attemptStarted = false;
         _submitting = false;
       });
+      if (exitAfterSubmit && mounted) {
+        Navigator.of(context).pop();
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _submitting = false);
@@ -464,11 +537,24 @@ class _StudentExamPageState extends State<StudentExamPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
+    return PopScope(
+      canPop: !_attemptStarted || _completed,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _attemptStarted && !_completed) {
+          _confirmExit();
+        }
+      },
+      child: Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: const Color(0xFFF6F8FA),
         appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leading: IconButton(
+            tooltip: 'بازگشت',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: _confirmExit,
+          ),
           title: Text(widget.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           backgroundColor: Colors.white,
           surfaceTintColor: Colors.white,
@@ -483,6 +569,7 @@ class _StudentExamPageState extends State<StudentExamPage> {
                     : _completed
                         ? _resultView()
                         : _examView(),
+      ),
       ),
     );
   }
@@ -573,7 +660,20 @@ class _StudentExamPageState extends State<StudentExamPage> {
                     Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFFF0F7F7),borderRadius: BorderRadius.circular(18),border: Border.all(color: const Color(0xFFDDEBEA))),child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,children: [Row(children: [const Icon(Icons.headphones_rounded,color: Color(0xFF138C80)),const SizedBox(width: 8),const Expanded(child: Text('فایل شنیداری',style: TextStyle(fontWeight: FontWeight.w800))),Text('${2 - (_audioPlayCounts[questionId] ?? 0)} بار',style: const TextStyle(fontSize: 11,color: Color(0xFF6A8280)))]),const SizedBox(height: 12),Row(children: List.generate(24,(i)=>Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 1),child: Container(height: [8.0,13.0,18.0,10.0,20.0,12.0,16.0,7.0,14.0,19.0,10.0,16.0,9.0,20.0,13.0,7.0,15.0,18.0,11.0,8.0,17.0,12.0,19.0,9.0][i],decoration: BoxDecoration(color: const Color(0xFF52B5A8),borderRadius: BorderRadius.circular(3))))))),const SizedBox(height: 12),FilledButton.icon(onPressed: (_audioPlayCounts[questionId] ?? 0) >= 2 || _audioLoading.contains(questionId) ? null : () => _playAudioPrompt(questionId, question['audio_url'].toString()),icon: _audioLoading.contains(questionId) ? const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)) : const Icon(Icons.play_arrow_rounded),label: Text(_audioLoading.contains(questionId) ? 'در حال دریافت و آماده‌سازی...' : 'پخش داخل برنامه'))])),
                     const SizedBox(height: 10),
                   ],
-                  Text(question['question_text']?.toString() ?? '', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, height: 1.8)),
+                  Text(
+                    (question['question_text'] ??
+                            question['question'] ??
+                            question['text'] ??
+                            question['prompt'] ??
+                            question['body'] ??
+                            '')
+                        .toString(),
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      height: 1.8,
+                    ),
+                  ),
                   const SizedBox(height: 18),
                   _questionInput(question),
                 ]),
