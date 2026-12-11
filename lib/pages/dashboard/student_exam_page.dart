@@ -232,9 +232,7 @@ class _StudentExamPageState extends State<StudentExamPage> {
 
   Uri _mediaUri(String rawUrl) {
     final raw = rawUrl.trim();
-    final path = raw.startsWith('http') ? Uri.parse(raw).path : raw;
-    final filePath = path.replaceFirst(RegExp(r'^/?api/?'), '').replaceFirst(RegExp(r'^/+'), '');
-    return Uri.https('panel.aiparseh.ir', '/$filePath');
+    return raw.startsWith('http') ? Uri.parse(raw) : ParseApi.uri(raw);
   }
 
   Future<void> _playAudioPrompt(int questionId, String rawUrl) async {
@@ -250,7 +248,7 @@ class _StudentExamPageState extends State<StudentExamPage> {
       final uri = _mediaUri(rawUrl.trim());
       await _audioPlayer.stop();
       if (mounted) setState(() { _playingPromptId = questionId; _promptPlaying = false; });
-      await _audioPlayer.setUrl(uri.toString());
+      await _audioPlayer.setUrl(uri.toString(), headers: await ParseApi.mediaHeaders());
       await _audioPlayer.play();
       if (mounted) setState(() => _promptPlaying = true);
     } catch (error) {
@@ -280,9 +278,12 @@ class _StudentExamPageState extends State<StudentExamPage> {
       final file = File(path);
       if (!await file.exists()) throw ApiException('فایل ضبط‌شده در حافظه موقت موجود نیست.');
       final bytes = await file.readAsBytes();
-      final uploaded = await ParseApi.uploadFile('exams/${widget.examId}/audio/$id', bytes: bytes, filename: path.split('/').last);
-      if (mounted) setState(() => _audioNames[id] = (uploaded['file_name'] ?? path.split('/').last).toString());
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('پاسخ صوتی ارسال شد.')));
+      if (mounted) setState(() {
+        _audioBytes[id] = bytes;
+        _audioNames[id] = path.split('/').last;
+        _answers[id] = 'audio';
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('فایل صوتی برای ارسال نهایی آماده شد.')));
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ارسال ضبط ناموفق بود: $e'))); }
   }
 
@@ -292,16 +293,20 @@ class _StudentExamPageState extends State<StudentExamPage> {
     try {
       if (mounted) setState(() => _audioUploading.add(id));
       final bytes = await File(path).readAsBytes();
-      final uploaded = await ParseApi.uploadFile('exams/' + widget.examId.toString() + '/audio/' + id.toString(), bytes: bytes, filename: path.split('/').last);
-      if (mounted) setState(() { _audioNames[id] = (uploaded['file_name'] ?? path.split('/').last).toString(); _audioUploading.remove(id); _recordedPaths.remove(id); });
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('پاسخ صوتی ارسال شد.')));
+      if (mounted) setState(() {
+        _audioBytes[id] = bytes;
+        _audioNames[id] = path.split('/').last;
+        _answers[id] = 'audio';
+        _audioUploading.remove(id);
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('فایل صوتی برای ارسال نهایی آماده شد.')));
     } catch (e) { if (mounted) setState(() => _audioUploading.remove(id)); if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ارسال ناموفق: $e'))); }
   }
 
   Widget _questionInput(Map<String, dynamic> question) {
     final id = int.parse(question['id'].toString());
     final type = (question['question_type'] ?? 'written').toString();
-    final options = _options(question['options']);
+    final options = _options(question['options_json'] ?? question['options']);
     if (type == 'ordering' || type == 'matching') {
       if (options.isEmpty) return const Text('گزینه‌های این سؤال در API ارسال نشده‌اند.');
       final current = (_answers[id] is List) ? List<dynamic>.from(_answers[id]) : options.map((o) => _optionId(o, options.indexOf(o))).toList();
