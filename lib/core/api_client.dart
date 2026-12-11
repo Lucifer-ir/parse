@@ -155,7 +155,11 @@ class ParseApi {
   static Future<Map<String, String>> mediaHeaders() async {
     final prefs = await SharedPreferences.getInstance();
     final cookie = prefs.getString(_cookieKey);
-    return <String, String>{if (cookie != null && cookie.isNotEmpty) 'Cookie': cookie};
+    final token = prefs.getString(_tokenKey);
+    return <String, String>{
+      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+      if (cookie != null && cookie.isNotEmpty) 'Cookie': cookie,
+    };
   }
 
   static Future<void> saveSession({required String csrf}) async {
