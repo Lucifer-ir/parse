@@ -15,14 +15,19 @@ class _BooksPageState extends State<BooksPage>{
   @override void initState(){super.initState();_loadCatalog();}
   Future<void> _loadCatalog() async {
     try {
-      final response=await ParseApi.get('resources');
-      final rows=(response['rows'] as List? ?? const []).whereType<Map>();
+      final response=await ParseApi.get('student/books');
+      final rows=ParseApi.dataList(response);
       const colors=[Color(0xFF168F89),Color(0xFF426B9A),Color(0xFF98734B),Color(0xFF7B6A9B)];
-      _books=rows.where((row)=>['book','handout'].contains(row['resource_type'])).map((row){
+      _books=rows.map((row){
         final id=(row['id']??'').toString();
-        final fileUrl=(row['file_url']??'').toString();
-        final url=fileUrl.startsWith('http')?fileUrl:ParseApi.uri('resources/$id/download').toString();
-        return _Book(id,(row['title']??'').toString(),(row['description']??'').toString(),url,colors[(int.tryParse(id) ?? 0) % colors.length]);
+        final url=ParseApi.uri('student/books/$id/file').toString();
+        return _Book(
+          id,
+          (row['title']??'').toString(),
+          (row['description']??'').toString(),
+          url,
+          colors[(int.tryParse(id) ?? 0) % colors.length],
+        );
       }).toList();
       await _loadLocal();
     } catch(error) {
