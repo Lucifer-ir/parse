@@ -1,2 +1,2 @@
-996d54c5dd05c21ca9a18a355d33e3e127f5071fa2fc66f9a31d4970b0d46e65  outputs/parseh-universal-release.apk
-60a1004e756e64ea8b815cf93450acd73c08d143b1cc28082c8c28845ee05d76  outputs/parseh-release.aab
+53fc509418cf9f7467d00a59671c85611d8d32b45a72e16c8107539d0792c0cd  outputs/parseh-universal-release.apk
+a398054acd98fa98765cc2725197aa000fc93da92dad4c53cb0d161218ac678d  outputs/parseh-release.aab
