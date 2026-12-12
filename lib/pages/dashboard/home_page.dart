@@ -5,6 +5,7 @@ import '../../core/api_client.dart';
 import 'student_exam_page.dart';
 import 'exams_page.dart';
 import 'exercises_page.dart';
+import 'dashboard_navigation.dart';
 
 const _ink = Color(0xFF152238);
 const _muted = Color(0xFF777982);
@@ -468,7 +469,14 @@ class _PracticeHubState extends State<_PracticeHub>{
     }catch(e){if(mounted)setState(()=>{_loading=false,_error=e.toString()});}
   }
   List<Map<String,dynamic>> get _items=>_selected==0?_exams:_exercises;
-  void _openAll()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>_selected==0?const ExamsPage():const ExercisesPage()));
+  void _openAll(){
+    final navigation = DashboardNavigation.maybeOf(context);
+    if (navigation != null) {
+      navigation.onSelectPage(_selected == 0 ? 1 : 2);
+      return;
+    }
+    Navigator.push(context, MaterialPageRoute(builder: (_) => _selected == 0 ? const ExamsPage() : const ExercisesPage()));
+  }
   void _openExam(Map<String,dynamic> exam){
     final rawId = exam['id'] ?? exam['exam_id'];
     final id = int.tryParse(rawId?.toString() ?? '');
