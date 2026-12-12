@@ -29,12 +29,12 @@ DateTime? _homeDate(Object? value) {
 List<Map<String,dynamic>> _latestRunExams(List<Map<String,dynamic>> exams) {
   final runNumbers = exams.map((e) => int.tryParse((e['run_number'] ?? '').toString())).whereType<int>().toList();
   if (runNumbers.isNotEmpty) {
-    final latest = runNumbers.reduce(math.max);
+    final latest = runNumbers.reduce((a, b) => a > b ? a : b);
     return exams.where((e) => int.tryParse((e['run_number'] ?? '').toString()) == latest).toList();
   }
   final runIds = exams.map((e) => int.tryParse((e['run_id'] ?? '').toString())).whereType<int>().toList();
   if (runIds.isEmpty) return exams;
-  final latest = runIds.reduce(math.max);
+  final latest = runIds.reduce((a, b) => a > b ? a : b);
   return exams.where((e) => int.tryParse((e['run_id'] ?? '').toString()) == latest).toList();
 }
 
@@ -368,7 +368,7 @@ class _CourseCardState extends State<_CourseCard>{
   Future<void> _load()async{
     try{
       final r=await Future.wait([ParseApi.get('student/dashboard'),ParseApi.get('student/exams')]);
-      final dashboard=ParseApi.dataMap(r[0]),exams=ParseApi.dataList(r[1]);
+      final dashboard=ParseApi.dataMap(r[0]),exams=_latestRunExams(ParseApi.dataList(r[1]));
       final courseTitle=((){final c=dashboard['classes'];if(c is List&&c.isNotEmpty&&c.first is Map){final t=(c.first as Map)['title']?.toString().trim();if(t!=null&&t.isNotEmpty)return t;}return 'دوره آموزشی';})();
       final completed=exams.where((e)=>(int.tryParse('${e['response_count']??0}'.toString())??0)>0).length;
       final data=_HomeCourseData(r[0],exams);
