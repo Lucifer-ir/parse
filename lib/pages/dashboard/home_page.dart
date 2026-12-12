@@ -57,22 +57,72 @@ class _HomeCourseData {
     }
     return 'دوره آموزشی';
   }
-  List<Color> get sectionColors {
-    final sorted=[...exams]..sort((a,b)=>(int.tryParse('${a['section_no']??0}'.toString())??0).compareTo(int.tryParse('${b['section_no']??0}'.toString())??0));
-    final bySection=<int,Map<String,dynamic>>{};
-    for(var i=0;i<sorted.length;i++){
-      final section=int.tryParse('${sorted[i]['section_no']??(i+1)}'.toString())??(i+1);
-      bySection[section]=sorted[i];
+  int? _sectionNumber(Map<String,dynamic> exam) {
+    for (final key in ['section_no','section_number','section_order','section_index']) {
+      final value = int.tryParse((exam[key] ?? '').toString());
+      if (value != null && value >= 1 && value <= total) return value;
     }
+    final title = (exam['section_title'] ?? '').toString();
+    final match = RegExp(r'(?:بخش|section)?\\s*([0-9۰-۹]{1,2})', caseSensitive: false).firstMatch(title);
+    if (match != null) {
+      final raw = match.group(1)!.replaceAllMapped(RegExp(r'[۰-۹]'), (m) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(m[0]!).toString());
+      final value = int.tryParse(raw);
+      if (value != null && value >= 1 && value <= total) return value;
+    }
+    return null;
+  }
+
+  bool _hasSubmittedResponse(Map<String,dynamic> exam) {
+    final count = int.tryParse((exam['response_count'] ?? 0).toString()) ?? 0;
+    final status = (exam['response_status'] ?? exam['response_state'] ?? '').toString().toLowerCase();
+    return count > 0 || ['submitted','grading','needs_review','graded','completed'].contains(status)
+        || exam['availability'] == 'completed';
+  }
+
+  List<Color> get sectionColors {
+    final bySection = <int,Map<String,dynamic>>{};
+    final unnumbered = <Map<String,dynamic>>[];
+    for (final exam in exams) {
+      final section = _sectionNumber(exam);
+      if (section == null) {
+        unnumbered.add(exam);
+      } else {
+        bySection[section] = exam;
+      }
+    }
+    // Older API records may not contain section_no. Keep their stable API order
+    // and map them to the remaining circles instead of silently losing them.
+    var fallbackSection = 1;
+    for (final exam in unnumbered) {
+      while (bySection.containsKey(fallbackSection) && fallbackSection <= total) {
+        fallbackSection++;
+      }
+      if (fallbackSection > total) break;
+      bySection[fallbackSection++] = exam;
+    }
+
     return List.generate(total,(i){
-      final exam=bySection[i+1];
-      if(exam==null)return const Color(0xFFE2E5E9);
-      if((int.tryParse('${exam['response_count']??0}'.toString())??0)>0)return const Color(0xFF18A66A);
-      final due=_homeDate(exam['due_at']);
-      final start=_homeDate(exam['start_at']);
-      final now=DateTime.now();
-      if(exam['availability']=='expired'||(due!=null&&now.isAfter(due)))return const Color(0xFFE34D59);
-      if((exam['availability']=='available')||(start!=null&&!now.isBefore(start)))return const Color(0xFFF29A28);
+      final exam = bySection[i+1];
+      if (exam == null) return const Color(0xFFE2E5E9);
+      if (_hasSubmittedResponse(exam)) return const Color(0xFF18A66A);
+
+      final due = _homeDate(exam['due_at']);
+      final start = _homeDate(exam['start_at']);
+      final now = DateTime.now();
+      final availability = (exam['availability'] ?? '').toString().toLowerCase();
+      final assignmentStatus = (exam['assignment_status'] ?? '').toString().toLowerCase();
+
+      if (availability == 'expired' || (due != null && now.isAfter(due))) {
+        return const Color(0xFFE34D59);
+      }
+      if (['cancelled','canceled','disabled','inactive'].contains(assignmentStatus)) {
+        return const Color(0xFFE2E5E9);
+      }
+      if (availability == 'available' ||
+          (start != null && !now.isBefore(start)) ||
+          (start == null && (due == null || !now.isAfter(due)))) {
+        return const Color(0xFFF29A28);
+      }
       return const Color(0xFFE2E5E9);
     });
   }
