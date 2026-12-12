@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api_client.dart';
 import '../../app/app_routes.dart';
-import '../../widgets/page_sections.dart';
 import '../../widgets/app_frame.dart';
 
 // ═══════════════════════════════════════════════════════════════════
@@ -908,9 +907,9 @@ class _LogoutButton extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
-            children: const [
-              Icon(Icons.logout_rounded, size: 20),
-              SizedBox(width: 8),
+            children: [
+              const Icon(Icons.logout_rounded, size: 20),
+              const SizedBox(width: 8),
               if (loading) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) else Text(
                 'خروج از حساب کاربری',
                 style: TextStyle(
