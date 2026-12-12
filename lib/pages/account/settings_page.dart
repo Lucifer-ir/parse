@@ -255,7 +255,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       const SizedBox(height: 16),
 
                       // ── اعلان‌ها و صدا ──
-                      _SectionTitle(title: 'اعلان‌ها و صدا'),
+                      _SectionTitle(title: 'اعلان‌ها و بازخورد'),
                       const SizedBox(height: 10),
                       _SettingsCard(
                         children: [
@@ -275,7 +275,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             icon: Icons.alarm_outlined,
                             iconColor: SettingsColors.orange,
                             title: 'یادآوری تمرین روزانه',
-                            subtitle: 'هر روز ساعت ۱۸:۰۰',
+                            subtitle: 'وضعیت یادآوری در این دستگاه ذخیره می‌شود',
                             value: reminders,
                             onChanged: (v) {
                               setState(() => reminders = v);
@@ -384,91 +384,6 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
       );
-
-  // ── Bottom sheets ───────────────────────────────────────────────
-
-  void _showGoalSheet(BuildContext context) {
-    final options = ['۱۵ دقیقه', '۳۰ دقیقه', '۴۵ دقیقه', '۶۰ دقیقه'];
-    _showOptionsSheet(
-      context,
-      title: 'هدف روزانه',
-      options: options,
-      selected: dailyGoal,
-      onSelect: (v) => setState(() => dailyGoal = v),
-    );
-  }
-
-  void _showOptionsSheet(
-    BuildContext context, {
-    required String title,
-    required List<String> options,
-    required String selected,
-    required ValueChanged<String> onSelect,
-  }) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (_) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: MobileContainer(
-          child: Container(
-            margin: const EdgeInsets.all(12),
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 16),
-                    decoration: BoxDecoration(
-                      color: SettingsColors.cardBorder,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        color: SettingsColors.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close, size: 20),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ...options.map(
-                  (opt) => _OptionRow(
-                    label: opt,
-                    selected: opt == selected,
-                    onTap: () {
-                      onSelect(opt);
-                      Navigator.pop(context);
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 
   void _showInfoDialog(BuildContext context, String title, String message) {
     showDialog<void>(
@@ -960,65 +875,6 @@ class _Badge extends StatelessWidget {
             color: color,
             fontSize: 10,
             fontWeight: FontWeight.w800,
-          ),
-        ),
-      );
-}
-
-// ═══════════════════════════════════════════════════════════════════
-//  OPTION ROW  (در bottom sheet)
-// ═══════════════════════════════════════════════════════════════════
-
-class _OptionRow extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  const _OptionRow({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onTap();
-        },
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-          margin: const EdgeInsets.only(bottom: 6),
-          decoration: BoxDecoration(
-            color: selected
-                ? SettingsColors.primaryLight
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: selected
-                  ? SettingsColors.primary
-                  : SettingsColors.cardBorder,
-              width: selected ? 1.5 : 1,
-            ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: selected
-                        ? SettingsColors.primaryDark
-                        : SettingsColors.textPrimary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              if (selected)
-                const Icon(Icons.check_circle_rounded,
-                    color: SettingsColors.primary, size: 18),
-            ],
           ),
         ),
       );
