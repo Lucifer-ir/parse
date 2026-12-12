@@ -341,6 +341,59 @@ class _StudentExercisePageState extends State<StudentExercisePage> {
     );
   }
 
+  Widget _reviewQuestion(int index, Map<String, dynamic> q) {
+    final a = _questionAnalysis(index);
+    final answer = _answerFor(index, a)?.toString() ?? '';
+    final correct = _text(a, ['correct_answer', 'expected_answer', 'answer']);
+    final explanation = _text(a, ['persian_explanation', 'explanation_fa', 'feedback_fa', 'feedback', 'explanation', 'analysis']);
+    final ok = a['is_correct'] == true || a['correct'] == true || a['status'] == 'correct';
+    final type = _type(q);
+    final options = q['options'] is List ? (q['options'] as List).map((e) => e.toString()).toList() : <String>[];
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14), padding: const EdgeInsets.all(17),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: _line)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Container(width: 32, height: 32, alignment: Alignment.center, decoration: BoxDecoration(color: const Color(0xFFEAF5F3), borderRadius: BorderRadius.circular(10)), child: Text((index + 1).toString(), style: const TextStyle(color: _mint, fontWeight: FontWeight.w900))),
+          const SizedBox(width: 9), Expanded(child: Text('سؤال ' + (index + 1).toString(), style: const TextStyle(color: _muted, fontSize: 12, fontWeight: FontWeight.w800))),
+          if (a.isNotEmpty) Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), decoration: BoxDecoration(color: (ok ? _green : _red).withOpacity(.09), borderRadius: BorderRadius.circular(20)), child: Text(ok ? 'درست' : 'نیاز به تمرین', style: TextStyle(color: ok ? _green : _red, fontSize: 10, fontWeight: FontWeight.w800))),
+        ]),
+        const SizedBox(height: 12), Text(_prompt(q), style: const TextStyle(color: _ink, fontSize: 14, height: 1.8, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 13),
+        if (type == 'multiple_choice' || type == 'true_false') ...options.map((option) {
+          final selected = answer == option;
+          final right = correct == option || correct == option.split('.').first.trim();
+          final color = right ? _green : selected ? _red : _line;
+          return Container(
+            margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(color: right ? const Color(0xFFEAF7F0) : selected ? const Color(0xFFFFEFF0) : Colors.white, border: Border.all(color: color, width: selected || right ? 1.4 : 1), borderRadius: BorderRadius.circular(13)),
+            child: Row(children: [
+              Icon(right ? Icons.check_circle_rounded : selected ? Icons.cancel_rounded : Icons.circle_outlined, color: right ? _green : selected ? _red : _muted, size: 19),
+              const SizedBox(width: 9), Expanded(child: Text(option, style: const TextStyle(color: _ink, fontWeight: FontWeight.w600))),
+              if (selected) const Text('پاسخ شما', style: TextStyle(fontSize: 10, color: _red, fontWeight: FontWeight.w800)),
+              if (right) const Text('پاسخ صحیح', style: TextStyle(fontSize: 10, color: _green, fontWeight: FontWeight.w800)),
+            ]),
+          );
+        }),
+        if (type != 'multiple_choice' && type != 'true_false') ...[
+          _answerBox('پاسخ شما', answer.isEmpty ? 'پاسخی ثبت نشده' : answer, _red),
+          if (correct.isNotEmpty) ...[const SizedBox(height: 8), _answerBox('پاسخ مورد انتظار', correct, _green)],
+        ],
+        if (explanation.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFFF1F7FA), borderRadius: BorderRadius.circular(14)), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.lightbulb_outline_rounded, color: _mint, size: 19), const SizedBox(width: 9),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('راهنمای هوشمند', style: TextStyle(color: _mint, fontWeight: FontWeight.w900, fontSize: 12)),
+              const SizedBox(height: 5), Text(explanation, style: const TextStyle(color: _ink, height: 1.8, fontSize: 12)),
+            ])),
+          ])),
+        ] else if (a.isEmpty)
+          const Padding(padding: EdgeInsets.only(top: 8), child: Text('تحلیل این سؤال هنوز در دسترس نیست.', style: TextStyle(color: _muted, fontSize: 11))),
+      ]),
+    );
+  }
+
   @override
   void dispose() { for (final c in controllers.values) { c.dispose(); } super.dispose(); }
 
