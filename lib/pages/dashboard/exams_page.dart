@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'exam_detail_page.dart';
 import 'student_exam_page.dart';
+import 'exam_result_page.dart';
 import '../../core/api_client.dart';
 
 // ═══════════════════════════════════════════════════════════════════
@@ -40,6 +41,7 @@ class ExamItem {
   final String status;
   final Color color;
   final int? id;
+  final int? responseId;
 
   const ExamItem({
     required this.title,
@@ -50,6 +52,7 @@ class ExamItem {
     required this.status,
     required this.color,
     this.id,
+    this.responseId,
   });
 }
 
@@ -127,6 +130,21 @@ class _ExamsPageState extends State<ExamsPage> {
     try {
       final response = await ParseApi.get('student/exams');
       final rows = ParseApi.dataList(response);
+      final responseIds = <int, int>{};
+      try {
+        final resultsResponse = await ParseApi.get('student/results');
+        final resultsData = ParseApi.dataMap(resultsResponse);
+        final examResults = resultsData['exams'];
+        if (examResults is List) {
+          for (final result in examResults.whereType<Map>()) {
+            final examId = int.tryParse((result['exam_id'] ?? '').toString());
+            final responseId = int.tryParse((result['response_id'] ?? result['id'] ?? '').toString());
+            if (examId != null && responseId != null) responseIds.putIfAbsent(examId, () => responseId);
+          }
+        }
+      } catch (_) {
+        // Keep the exam list available if result history is temporarily unavailable.
+      }
       const colors = [Color(0xFF168F89), Color(0xFF426B9A), Color(0xFF98734B), Color(0xFF7B6A9B)];
       final items = rows.map((row) {
         final id = int.tryParse(
@@ -137,6 +155,7 @@ class _ExamsPageState extends State<ExamsPage> {
         final count = int.tryParse((row['question_count'] ?? '0').toString()) ?? 0;
         return ExamItem(
           id: id,
+          responseId: responseIds[id],
           title: (row['title'] ?? 'آزمون').toString(),
           subtitle: (row['description'] ?? row['subject'] ?? 'آزمون آموزشی').toString(),
           level: (row['level'] ?? '—').toString(),
@@ -555,7 +574,12 @@ class _ExamCard extends StatelessWidget {
                 subtitle: const Text('مشاهده و دریافت نتیجه ثبت‌شده آزمون'),
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتصال کارنامه به شناسه پاسخ‌نامه در مرحله API نیاز دارد.')));
+                  final responseId = exam.responseId;
+                  if (responseId == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شناسه پاسخ‌نامه این آزمون پیدا نشد. فهرست آزمون‌ها را تازه‌سازی کنید.')));
+                    return;
+                  }
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => ExamResultPage(responseId: responseId)));
                 },
               ),
               ListTile(
@@ -564,7 +588,12 @@ class _ExamCard extends StatelessWidget {
                 subtitle: const Text('مرور پاسخ‌ها و بررسی سؤال‌های آزمون'),
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتصال بررسی آزمون به پاسخ‌نامه در مرحله API نیاز دارد.')));
+                  final responseId = exam.responseId;
+                  if (responseId == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شناسه پاسخ‌نامه این آزمون پیدا نشد. فهرست آزمون‌ها را تازه‌سازی کنید.')));
+                    return;
+                  }
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => ExamResultPage(responseId: responseId, showAnswers: true)));
                 },
               ),
             ],
