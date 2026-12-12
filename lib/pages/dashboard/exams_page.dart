@@ -529,11 +529,59 @@ class _ExamCard extends StatelessWidget {
   bool get _isReady => exam.status == 'آماده شروع';
   bool get _isIncomplete => exam.status == 'تکمیل نشده';
 
+  Future<void> _showCompletedActions(BuildContext context) async {
+    HapticFeedback.selectionClick();
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(width: 42, height: 4, decoration: BoxDecoration(color: const Color(0xFFDCE3E7), borderRadius: BorderRadius.circular(4))),
+              const SizedBox(height: 18),
+              Text(exam.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: ExamColors.textPrimary)),
+              const SizedBox(height: 16),
+              ListTile(
+                leading: const CircleAvatar(backgroundColor: Color(0xFFE7FBF7), child: Icon(Icons.workspace_premium_outlined, color: ExamColors.primaryDark)),
+                title: const Text('دریافت کارنامه', style: TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: const Text('مشاهده و دریافت نتیجه ثبت‌شده آزمون'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتصال کارنامه به شناسه پاسخ‌نامه در مرحله API نیاز دارد.')));
+                },
+              ),
+              ListTile(
+                leading: const CircleAvatar(backgroundColor: Color(0xFFEFF3FF), child: Icon(Icons.fact_check_outlined, color: Color(0xFF426B9A))),
+                title: const Text('بررسی آزمون', style: TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: const Text('مرور پاسخ‌ها و بررسی سؤال‌های آزمون'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتصال بررسی آزمون به پاسخ‌نامه در مرحله API نیاز دارد.')));
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => InkWell(
         onTap: () {
           HapticFeedback.selectionClick();
-          if (exam.status == 'انجام شده') { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شما قبلاً در این آزمون شرکت کرده‌اید.'))); return; }
+          if (exam.status == 'انجام شده') {
+            _showCompletedActions(context);
+            return;
+          }
           Navigator.push(context, MaterialPageRoute(builder: (_) => exam.id != null ? StudentExamPage(examId: exam.id!, title: exam.title) : ExamDetailPage(exam: exam)));
         },
         borderRadius: BorderRadius.circular(12),
