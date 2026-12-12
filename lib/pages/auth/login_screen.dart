@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/app_routes.dart';
 import '../../core/api_client.dart';
 
@@ -27,6 +28,19 @@ class _LoginScreenState extends State<LoginScreen> {
   // ── overlayهای درون‌کانتینری ───────────────────────────────
   bool _showSnack = false;
   String? _snackMsg;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreSavedCredentials();
+  }
+
+  Future<void> _restoreSavedCredentials() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    _username.text = prefs.getString('parse_saved_username') ?? '';
+    _password.text = prefs.getString('parse_saved_password') ?? '';
+  }
 
   @override
   void dispose() {
@@ -112,6 +126,10 @@ class _LoginScreenState extends State<LoginScreen> {
       final token = result['token']?.toString();
       if (token == null || token.isEmpty) throw ApiException('توکن ورود از سرور دریافت نشد.');
       await ParseApi.saveToken(token);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('parse_access_token', token);
+      await prefs.setString('parse_saved_username', _username.text.trim());
+      await prefs.setString('parse_saved_password', _password.text);
       if (!mounted) return;
       setState(() => _loading = false);
       _showInContainerSnack('ورود موفق! به پارسه خوش آمدی 👋');
@@ -324,35 +342,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                                     fontWeight: FontWeight.w700,
                                                   ),
                                                 ),
-                                          ),
-                                          const SizedBox(height: 28),
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              const Text(
-                                                'حساب کاربری نداری؟',
-                                                style: TextStyle(
-                                                    fontSize: 13.5,
-                                                    color: kMuted),
-                                              ),
-                                              TextButton(
-                                                onPressed: () {}, // TODO: ثبت‌نام
-                                                style: TextButton.styleFrom(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                      horizontal: 6),
-                                                ),
-                                                child: const Text(
-                                                  'ثبت‌نام کن',
-                                                  style: TextStyle(
-                                                    fontSize: 13.5,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: kGreenDeep,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
                                           ),
                                         ],
                                       ),
