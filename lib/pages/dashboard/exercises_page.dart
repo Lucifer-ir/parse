@@ -151,20 +151,18 @@ class _StudentExercisePageState extends State<StudentExercisePage> {
   Future<void> _loadReview() async {
     setState(() => loadingReview = true);
     try {
-      final response = await ParseApi.get('student/results');
-      final data = ParseApi.dataMap(response);
-      final raw = data['exercises'];
-      if (raw is List) {
-        final found = raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e))
-            .where((e) => e['exercise_id'].toString() == widget.exercise['id'].toString()).toList();
-        if (found.isNotEmpty) {
-          found.sort((a, b) => (b['submission_id'] ?? 0).toString().compareTo((a['submission_id'] ?? 0).toString()));
-          saved = found.first;
-          final analysis = _map(saved['analysis_json']);
-          if (analysis.isNotEmpty) result = {'grading': analysis, 'message': 'تحلیل پاسخ‌های ثبت‌شده'};
+      final submissionId = widget.exercise['submission_id'];
+      if (submissionId != null) {
+        final response = await ParseApi.get('student/exercise-results/$submissionId');
+        saved = ParseApi.dataMap(response);
+        final analysis = _map(saved['analysis_json']);
+        if (analysis.isNotEmpty) {
+          result = {'grading': analysis, 'answers': saved['answers_json'], 'message': 'تحلیل پاسخ‌های ثبت‌شده'};
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      // Keep the exercise locked even if the report endpoint is temporarily unavailable.
+    }
     if (mounted) setState(() => loadingReview = false);
   }
 
