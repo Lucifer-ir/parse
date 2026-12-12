@@ -1,6 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
+import 'student_exam_page.dart';
+import 'exams_page.dart';
+import 'exercises_page.dart';
 
 const _ink = Color(0xFF152238);
 const _muted = Color(0xFF777982);
@@ -48,12 +52,10 @@ class _HomeCourseData {
       if(exam==null)return const Color(0xFFE2E5E9);
       if((int.tryParse('${exam['response_count']??0}'.toString())??0)>0)return const Color(0xFF18A66A);
       final due=_homeDate(exam['due_at']);
-      if(exam['availability']=='expired')return const Color(0xFFE34D59);
-      if(due!=null){
-        final now=DateTime.now(),today=DateTime(now.year,now.month,now.day),dueDay=DateTime(due.year,due.month,due.day);
-        if(dueDay.isBefore(today))return const Color(0xFFE34D59);
-        if(dueDay==today)return const Color(0xFFF29A28);
-      }
+      final start=_homeDate(exam['start_at']);
+      final now=DateTime.now();
+      if(exam['availability']=='expired'||(due!=null&&now.isAfter(due)))return const Color(0xFFE34D59);
+      if((exam['availability']=='available')||(start!=null&&!now.isBefore(start)))return const Color(0xFFF29A28);
       return const Color(0xFFE2E5E9);
     });
   }
@@ -298,7 +300,11 @@ class _CourseCardState extends State<_CourseCard>{
       SizedBox(width:82,height:86,child:Image.asset('assets/images/home_illustration.png',fit:BoxFit.contain,alignment:Alignment.topCenter,errorBuilder:(_,__,___)=>const Icon(Icons.menu_book_rounded,size:60,color:_mint))),
     ]),
     const Spacer(),
-    Wrap(spacing:8,runSpacing:10,alignment:WrapAlignment.center,children:[for(final color in _colors)Container(width:13,height:13,decoration:BoxDecoration(color:color,shape:BoxShape.circle))]),
+    SizedBox(height:76,child:GridView.builder(
+      physics:const NeverScrollableScrollPhysics(),padding:EdgeInsets.zero,
+      itemCount:12,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:6,mainAxisSpacing:9,crossAxisSpacing:8,childAspectRatio:1),
+      itemBuilder:(context,index)=>Center(child:Container(width:23,height:23,decoration:BoxDecoration(color:_colors[index],shape:BoxShape.circle,border:Border.all(color:_colors[index]==const Color(0xFFE2E5E9)?const Color(0xFFD4D9DE):Colors.transparent,width:1)))),
+    )),
     const SizedBox(height:8),
     const Text('وضعیت آزمون‌های دوره',textAlign:TextAlign.center,style:TextStyle(color:_muted,fontSize:10,fontWeight:FontWeight.w600)),
   ]));
@@ -308,196 +314,68 @@ class _CourseCardState extends State<_CourseCard>{
 
 class _NextExamCard extends StatefulWidget {
   const _NextExamCard();
-
-  @override
-  State<_NextExamCard> createState() => _NextExamCardState();
+  @override State<_NextExamCard> createState()=>_NextExamCardState();
 }
-
-class _NextExamCardState extends State<_NextExamCard> {
-  bool _detailsExpanded = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return _Surface(
-      padding: const EdgeInsets.fromLTRB(21, 13, 21, 12),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 57,
-                height: 57,
-                decoration: BoxDecoration(
-                  color: _softMint,
-                  borderRadius: BorderRadius.circular(17),
-                ),
-                child: const Icon(
-                  Icons.assignment_outlined,
-                  color: _mint,
-                  size: 34,
-                ),
-              ),
-              const SizedBox(width: 16),
-              Container(width: 1, height: 45, color: _line),
-              const SizedBox(width: 15),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'آزمون بعدی',
-                      style: TextStyle(
-                        color: _muted,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      'جلسه ۶ دوره',
-                      style: TextStyle(
-                        color: _ink,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      'سه‌شنبه ۱۳ آبان',
-                      style: TextStyle(color: _muted, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 9),
-            child: Divider(height: 1, color: _line),
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () {
-                      setState(() => _detailsExpanded = !_detailsExpanded);
-                    },
-                    style: TextButton.styleFrom(
-                      foregroundColor: _ink,
-                      padding: EdgeInsets.zero,
-                      minimumSize: const Size(0, 30),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          _detailsExpanded
-                              ? Icons.keyboard_arrow_up_rounded
-                              : Icons.chevron_left_rounded,
-                          size: 22,
-                        ),
-                        const SizedBox(width: 4),
-                        const Text(
-                          'مشاهده جزئیات',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Container(
-                constraints: const BoxConstraints(minWidth: 158),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-                decoration: BoxDecoration(
-                  color: _softMint,
-                  borderRadius: BorderRadius.circular(30),
-                ),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.lock_outline, size: 16, color: _ink),
-                    SizedBox(width: 7),
-                    Text(
-                      '۳ روز دیگر',
-                      style: TextStyle(
-                        color: _ink,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          AnimatedCrossFade(
-            duration: const Duration(milliseconds: 220),
-            crossFadeState: _detailsExpanded
-                ? CrossFadeState.showSecond
-                : CrossFadeState.showFirst,
-            firstChild: const SizedBox(width: double.infinity),
-            secondChild: const _ExamDetails(),
-          ),
-        ],
-      ),
-    );
+class _NextExamCardState extends State<_NextExamCard>{
+  bool _expanded=false,_loading=true;
+  List<Map<String,dynamic>> _exams=[];
+  Timer? _timer;
+  @override void initState(){super.initState();_load();}
+  Future<void> _load()async{
+    try{final response=await ParseApi.get('student/exams');final rows=ParseApi.dataList(response);
+      if(!mounted)return;setState(()=>{_exams=rows,_loading=false});
+      _timer?.cancel();_timer=Timer.periodic(const Duration(seconds:1),(_){if(mounted)setState((){});});
+    }catch(_){if(mounted)setState(()=>_loading=false);}
   }
-}
-
-class _ExamDetails extends StatelessWidget {
-  const _ExamDetails();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(top: 12),
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: _line),
-      ),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'اطلاعات آزمون',
-            style: TextStyle(
-              color: _ink,
-              fontSize: 13,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          SizedBox(height: 9),
-          _ExamInfoRow(
-            icon: Icons.menu_book_outlined,
-            title: 'محتوا',
-            value: 'مطالب جلسات ۱ تا ۶',
-          ),
-          SizedBox(height: 7),
-          _ExamInfoRow(
-            icon: Icons.timer_outlined,
-            title: 'مدت آزمون',
-            value: '۳۰ دقیقه',
-          ),
-          SizedBox(height: 7),
-          _ExamInfoRow(
-            icon: Icons.quiz_outlined,
-            title: 'نوع آزمون',
-            value: 'چهارگزینه‌ای و تشریحی',
-          ),
-        ],
-      ),
-    );
+  DateTime? _date(dynamic value)=>_homeDate(value);
+  Map<String,dynamic>? get _next{
+    final now=DateTime.now();
+    final pending=_exams.where((e)=>(int.tryParse('${e['response_count']??0}'.toString())??0)==0&&e['availability']!='expired'&&(_date(e['due_at'])==null||!now.isAfter(_date(e['due_at'])!))).toList();
+    pending.sort((a,b)=>(_date(a['start_at'])??DateTime.fromMillisecondsSinceEpoch(0)).compareTo(_date(b['start_at'])??DateTime.fromMillisecondsSinceEpoch(0)));
+    return pending.isEmpty?null:pending.first;
+  }
+  bool get _isAvailable{final e=_next;if(e==null)return false;final start=_date(e['start_at']);final due=_date(e['due_at']);final now=DateTime.now();return (e['availability']=='available'||(start!=null&&!now.isBefore(start)))&&(due==null||!now.isAfter(due));}
+  String _countdown(DateTime? target){
+    if(target==null)return 'زمان شروع مشخص نشده';
+    final d=target.difference(DateTime.now());if(d.isNegative)return 'اکنون قابل شرکت است';
+    final days=d.inDays,h=d.inHours.remainder(24),m=d.inMinutes.remainder(60),sec=d.inSeconds.remainder(60);
+    final parts=<String>[];if(days>0)parts.add('${_faNumber(days)} روز');parts.add('${_faNumber(h.toString().padLeft(2,'0'))}:${_faNumber(m.toString().padLeft(2,'0'))}:${_faNumber(sec.toString().padLeft(2,'0'))}');
+    return parts.join(' و ');
+  }
+  void _open(Map<String,dynamic> exam){
+    final id=int.tryParse('${exam['id']??''}');if(id==null)return;
+    Navigator.push(context,MaterialPageRoute(builder:(_)=>StudentExamPage(examId:id,title:(exam['title']??'آزمون').toString())));
+  }
+  @override void dispose(){_timer?.cancel();super.dispose();}
+  @override Widget build(BuildContext context){
+    final exam=_next;final start=exam==null?null:_date(exam['start_at']);final due=exam==null?null:_date(exam['due_at']);
+    final title=exam==null?'آزمون فعالی ندارید':(exam['title']??'آزمون بعدی').toString();
+    return _Surface(padding:const EdgeInsets.fromLTRB(19,15,19,14),child:Column(children:[
+      Row(children:[
+        Container(width:52,height:52,decoration:BoxDecoration(color:_softMint,borderRadius:BorderRadius.circular(16)),child:const Icon(Icons.assignment_outlined,color:_mint,size:31)),
+        const SizedBox(width:13),Container(width:1,height:45,color:_line),const SizedBox(width:13),
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('آزمون بعدی',style:TextStyle(color:_muted,fontSize:12,fontWeight:FontWeight.w700)),
+          const SizedBox(height:3),Text(_loading?'در حال دریافت…':title,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:_ink,fontSize:16,fontWeight:FontWeight.w900)),
+          const SizedBox(height:3),Text(exam==null?'': 'مهلت شرکت: ${due==null?'نامشخص':'${_faNumber(due.year)}/${_faNumber(due.month)}/${_faNumber(due.day)}'}',style:const TextStyle(color:_muted,fontSize:11)),
+        ])),
+      ]),
+      const Padding(padding:EdgeInsets.symmetric(vertical:10),child:Divider(height:1,color:_line)),
+      Row(children:[
+        Expanded(child:Text(exam==null?(_loading?'در حال دریافت اطلاعات آزمون…':'در حال حاضر آزمون منتشرشده‌ای ندارید'):_isAvailable?'آزمون اکنون فعال است': 'شروع آزمون: ${_countdown(start)}',style:const TextStyle(color:_muted,fontSize:12,fontWeight:FontWeight.w700))),
+        if(exam!=null)FilledButton(
+          onPressed:_isAvailable?()=>_open(exam):null,
+          style:FilledButton.styleFrom(backgroundColor:_mintDeep,disabledBackgroundColor:_softMint,foregroundColor:Colors.white,disabledForegroundColor:_mintDeep,padding:const EdgeInsets.symmetric(horizontal:14,vertical:9),minimumSize:const Size(0,36),shape:const StadiumBorder()),
+          child:Text(_isAvailable?'شرکت در آزمون':'در انتظار شروع',style:const TextStyle(fontSize:11,fontWeight:FontWeight.w800)),
+        ),
+        IconButton(onPressed:()=>setState(()=>_expanded=!_expanded),icon:Icon(_expanded?Icons.keyboard_arrow_up:Icons.keyboard_arrow_down,color:_ink)),
+      ]),
+      if(_expanded&&exam!=null)Container(width:double.infinity,margin:const EdgeInsets.only(top:10),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(14),border:Border.all(color:_line)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        _ExamInfoRow(icon:Icons.menu_book_outlined,title:'بخش دوره',value:(exam['section_title']??'—').toString()),
+        const SizedBox(height:7),_ExamInfoRow(icon:Icons.timer_outlined,title:'مدت آزمون',value:'${_faNumber(exam['duration_minutes']??'—')} دقیقه'),
+        const SizedBox(height:7),_ExamInfoRow(icon:Icons.quiz_outlined,title:'تعداد سؤال',value:_faNumber(exam['question_count']??'—')),
+      ])),
+    ]));
   }
 }
 
@@ -560,134 +438,60 @@ class _PracticeCarousel extends StatelessWidget {
 
 class _PracticeHub extends StatefulWidget {
   const _PracticeHub({super.key});
-
-  @override
-  State<_PracticeHub> createState() => _PracticeHubState();
+  @override State<_PracticeHub> createState()=>_PracticeHubState();
 }
-
-class _PracticeHubState extends State<_PracticeHub> {
-  int _selected = 0;
-  final List<String> _skills = const ['اسپیکینگ', 'لیسنینگ', 'رایتینگ', 'ریدینگ', 'گرامر', 'واژگان'];
-
-  final List<IconData> _icons = const [
-    Icons.mic_rounded, Icons.headphones_rounded, Icons.edit_note_rounded,
-    Icons.menu_book_rounded, Icons.rule_rounded, Icons.translate_rounded,
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final cardWidth = width * .74;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text('تمرین‌ها و آزمون‌ها',
-                style: TextStyle(color: _ink, fontSize: 19, fontWeight: FontWeight.w900, fontFamily: 'Estedad')),
-            ),
-            FilledButton(
-              onPressed: () {},
-              style: FilledButton.styleFrom(
-                backgroundColor: _softMint, foregroundColor: _mintDeep,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                minimumSize: const Size(0, 34), shape: const StadiumBorder(),
-              ),
-              child: const Text('همه', style: TextStyle(fontFamily: 'Estedad', fontSize: 12, fontWeight: FontWeight.w800)),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        const Text('فعالیت‌ها را بر اساس نوع و مهارت انتخاب کن',
-          style: TextStyle(color: _muted, fontSize: 12, fontFamily: 'Estedad')),
-        const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(color: _boxBg, border: Border.all(color: _line), borderRadius: BorderRadius.circular(16)),
-          child: Row(children: [
-            Expanded(child: _tab('آزمون‌ها', 0)),
-            Expanded(child: _tab('تکالیف و تمرین‌ها', 1)),
-          ]),
-        ),
-        const SizedBox(height: 15),
-        SizedBox(
-          height: 164,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            padding: const EdgeInsets.only(left: 2, right: 2),
-            itemCount: _skills.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 10),
-            itemBuilder: (context, i) => SizedBox(
-              width: cardWidth,
-              child: _SkillCard(
-                skill: _skills[i], icon: _icons[i], isExam: _selected == 0,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
+class _PracticeHubState extends State<_PracticeHub>{
+  int _selected=0;bool _loading=true;String? _error;
+  List<Map<String,dynamic>> _exams=[],_exercises=[];
+  final List<String> _skills=const ['Speaking','Listening','Writing','Reading','Grammar','Vocabulary'];
+  final List<String> _labels=const ['اسپیکینگ','لیسنینگ','رایتینگ','ریدینگ','گرامر','واژگان'];
+  final List<IconData> _icons=const [Icons.mic_rounded,Icons.headphones_rounded,Icons.edit_note_rounded,Icons.menu_book_rounded,Icons.rule_rounded,Icons.translate_rounded];
+  @override void initState(){super.initState();_load();}
+  Future<void> _load()async{
+    try{final r=await Future.wait([ParseApi.get('student/exams'),ParseApi.get('student/exercises')]);
+      if(!mounted)return;setState(()=>{_exams=ParseApi.dataList(r[0]),_exercises=ParseApi.dataList(r[1]),_loading=false,_error=null});
+    }catch(e){if(mounted)setState(()=>{_loading=false,_error=e.toString()});}
   }
-
-  Widget _tab(String label, int index) => GestureDetector(
-    onTap: () => setState(() => _selected = index),
-    child: AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
-      decoration: BoxDecoration(
-        color: _selected == index ? _mintDeep : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(label, textAlign: TextAlign.center,
-        style: TextStyle(fontFamily: 'Estedad', fontSize: 12,
-          fontWeight: FontWeight.w800, color: _selected == index ? Colors.white : _muted)),
-    ),
-  );
-}
-
-class _SkillCard extends StatelessWidget {
-  final String skill;
-  final IconData icon;
-  final bool isExam;
-  const _SkillCard({required this.skill, required this.icon, required this.isExam});
-
-  @override
-  Widget build(BuildContext context) => Container(
-    clipBehavior: Clip.antiAlias,
-    padding: const EdgeInsets.all(15),
-    decoration: BoxDecoration(
-      color: _boxBg, borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: _line),
-    ),
-    child: Row(children: [
-      Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(color: _softMint, borderRadius: BorderRadius.circular(10)),
-              child: Text(isExam ? 'آزمون مهارتی' : 'تمرین مهارتی',
-                style: const TextStyle(fontFamily: 'Estedad', fontSize: 11, color: _mintDeep, fontWeight: FontWeight.w800)),
-            ),
-            Text(skill, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontFamily: 'Estedad', fontSize: 20, color: _ink, fontWeight: FontWeight.w900)),
-            FilledButton(
-              onPressed: () {},
-              style: FilledButton.styleFrom(backgroundColor: _mintDeep, foregroundColor: Colors.white,
-                minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 18),
-                shape: const StadiumBorder()),
-              child: Text(isExam ? 'شروع آزمون' : 'شروع تمرین',
-                style: const TextStyle(fontFamily: 'Estedad', fontSize: 12, fontWeight: FontWeight.w800)),
-            ),
-          ]),
-      ),
-      const SizedBox(width: 12),
-      Container(width: 82, height: 82, decoration: BoxDecoration(color: _softMint, borderRadius: BorderRadius.circular(20)),
-        child: Icon(icon, color: _mintDeep, size: 44)),
-    ]),
-  );
+  String _norm(dynamic v)=>v.toString().toLowerCase().replaceAll(RegExp(r'[^a-z]'),'');
+  int _count(String skill){
+    final rows=_selected==0?_exams:_exercises;
+    return rows.where((e){
+      final value=_norm(e['skill']??e['section_title']??e['title']??'');
+      final key=_norm(skill);
+      if(value.isEmpty)return false;
+      return value.contains(key)||key.contains(value);
+    }).length;
+  }
+  void _openList(){
+    Navigator.push(context,MaterialPageRoute(builder:(_)=>_selected==0?const ExamsPage():const ExercisesPage()));
+  }
+  @override Widget build(BuildContext context){
+    final width=MediaQuery.sizeOf(context).width,cardWidth=width*.69;
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Row(children:[
+        const Expanded(child:Text('تمرین‌ها و آزمون‌ها',style:TextStyle(color:_ink,fontSize:19,fontWeight:FontWeight.w900,fontFamily:'Estedad'))),
+        TextButton(onPressed:_openList,child:const Text('مشاهده همه',style:TextStyle(color:_mintDeep,fontWeight:FontWeight.w800))),
+      ]),
+      const SizedBox(height:5),const Text('فعالیت‌ها را بر اساس نوع و مهارت انتخاب کن',style:TextStyle(color:_muted,fontSize:12,fontFamily:'Estedad')),
+      const SizedBox(height:13),
+      Container(padding:const EdgeInsets.all(4),decoration:BoxDecoration(color:_boxBg,border:Border.all(color:_line),borderRadius:BorderRadius.circular(16)),child:Row(children:[
+        Expanded(child:_tab('آزمون‌ها',0)),Expanded(child:_tab('تکالیف و تمرین‌ها',1)),
+      ])),
+      const SizedBox(height:13),
+      if(_loading)const SizedBox(height:150,child:Center(child:CircularProgressIndicator(color:_mint)))
+      else if(_error!=null)Container(height:140,alignment:Alignment.center,child:Text(_error!,textAlign:TextAlign.center,style:const TextStyle(color:_muted)))
+      else SizedBox(height:153,child:ListView.separated(scrollDirection:Axis.horizontal,clipBehavior:Clip.none,itemCount:_skills.length,separatorBuilder:(_,__)=>const SizedBox(width:9),itemBuilder:(context,i){
+        final count=_count(_skills[i]);
+        return SizedBox(width:cardWidth*.56,child:InkWell(onTap:_openList,borderRadius:BorderRadius.circular(18),child:Container(padding:const EdgeInsets.all(13),decoration:BoxDecoration(color:_boxBg,borderRadius:BorderRadius.circular(18),border:Border.all(color:_line)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
+          Container(width:38,height:38,decoration:BoxDecoration(color:_softMint,borderRadius:BorderRadius.circular(12)),child:Icon(_icons[i],color:_mintDeep,size:21)),
+          Text(_labels[i],style:const TextStyle(color:_ink,fontSize:15,fontWeight:FontWeight.w900)),
+          Text('${_faNumber(count)} مورد',style:const TextStyle(color:_muted,fontSize:11)),
+          Text(count>0?'مشاهده فعالیت‌ها':'فعلاً موردی نیست',style:const TextStyle(color:_mintDeep,fontSize:10,fontWeight:FontWeight.w800)),
+        ]))));
+      })),
+    ]);
+  }
+  Widget _tab(String label,int index)=>GestureDetector(onTap:()=>setState(()=>_selected=index),child:AnimatedContainer(duration:const Duration(milliseconds:180),padding:const EdgeInsets.symmetric(vertical:11,horizontal:8),decoration:BoxDecoration(color:_selected==index?_mintDeep:Colors.transparent,borderRadius:BorderRadius.circular(12)),child:Text(label,textAlign:TextAlign.center,style:TextStyle(fontFamily:'Estedad',fontSize:12,fontWeight:FontWeight.w800,color:_selected==index?Colors.white:_muted))));
 }
 
 // ─── Kept for compatibility with the existing app ──────────────────────
