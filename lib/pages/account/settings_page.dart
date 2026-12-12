@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/api_client.dart';
+import '../../app/app_routes.dart';
 import '../../widgets/page_sections.dart';
 import '../../widgets/app_frame.dart';
 
@@ -103,10 +106,84 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   bool notifications = true;
   bool reminders = true;
-  bool sounds = true;
   bool vibration = false;
-  bool autoPlay = true;
-  String dailyGoal = '۳۰ دقیقه';
+  bool _loading = true;
+  bool _loggingOut = false;
+  String _name = 'دانش‌آموز';
+  String _level = '—';
+  String _email = '—';
+  int _streak = 0;
+  int _points = 0;
+  String _rank = '—';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final responses = await Future.wait([
+        ParseApi.get('auth/me'),
+        ParseApi.get('student/dashboard'),
+      ]);
+      final user = responses[0]['user'] is Map
+          ? Map<String, dynamic>.from(responses[0]['user']) : <String, dynamic>{};
+      final dashboard = ParseApi.dataMap(responses[1]);
+      final student = dashboard['student'] is Map
+          ? Map<String, dynamic>.from(dashboard['student']) : <String, dynamic>{};
+      final stats = dashboard['stats'] is Map
+          ? Map<String, dynamic>.from(dashboard['stats']) : <String, dynamic>{};
+      if (!mounted) return;
+      setState(() {
+        notifications = prefs.getBool('settings_notifications') ?? true;
+        reminders = prefs.getBool('settings_reminders') ?? true;
+        vibration = prefs.getBool('settings_vibration') ?? false;
+        _name = _value(student['name'], _value(user['name'], 'دانش‌آموز'));
+        _level = 'سطح ${_value(student['level'], '—')} · ${_value(student['language'], '—')}';
+        _email = _value(user['email'], _value(user['username'], '—'));
+        _streak = int.tryParse('${stats['streak'] ?? 0}') ?? 0;
+        _points = int.tryParse('${stats['points'] ?? 0}') ?? 0;
+        _rank = _value(stats['rank'], '—');
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      final prefs = await SharedPreferences.getInstance();
+      setState(() {
+        notifications = prefs.getBool('settings_notifications') ?? true;
+        reminders = prefs.getBool('settings_reminders') ?? true;
+        vibration = prefs.getBool('settings_vibration') ?? false;
+        _loading = false;
+      });
+    }
+  }
+
+  String _value(dynamic value, [String fallback = '—']) {
+    final text = value?.toString().trim() ?? '';
+    return text.isEmpty || text == 'null' ? fallback : text;
+  }
+
+  Future<void> _savePreference(String key, bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(key, value);
+  }
+
+  Future<void> _logout() async {
+    if (_loggingOut) return;
+    setState(() => _loggingOut = true);
+    try {
+      await ParseApi.post('auth/logout', {});
+    } catch (_) {
+      // Even if the network is unavailable, clear local credentials securely.
+    } finally {
+      await ParseApi.clearSession();
+      if (!mounted) return;
+      Navigator.of(context).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => AppFrame(
@@ -161,39 +238,21 @@ class _SettingsPageState extends State<SettingsPage> {
                       const SizedBox(height: 20),
 
                       // ── پروفایل کاربر ──
-                      _ProfileHeader(
-                        name: 'آرش محمدی',
-                        level: 'سطح B1 · промежуточный',
-                        email: 'arash@example.com',
-                        streak: 12,
-                        points: 1240,
-                        rank: '۴۳',
-                      ),
+                      if (_loading)
+                        const Center(child: Padding(
+                          padding: EdgeInsets.all(20),
+                          child: CircularProgressIndicator(color: SettingsColors.primary),
+                        ))
+                      else
+                        _ProfileHeader(
+                          name: _name,
+                          level: _level,
+                          email: _email,
+                          streak: _streak,
+                          points: _points,
+                          rank: _rank,
+                        ),
                       const SizedBox(height: 16),
-
-                      // ── حساب کاربری ──
-                      _SectionTitle(title: 'حساب کاربری'),
-                      const SizedBox(height: 10),
-                      _SettingsCard(
-                        children: [
-                          _ActionTile(
-                            icon: Icons.person_outline_rounded,
-                            iconColor: SettingsColors.primary,
-                            title: 'ویرایش پروفایل',
-                            subtitle: 'نام، عکس و اطلاعات شخصی',
-                            onTap: () {},
-                          ),
-                          _Divider(),
-                          _ActionTile(
-                            icon: Icons.lock_outline_rounded,
-                            iconColor: SettingsColors.purple,
-                            title: 'تغییر رمز عبور',
-                            subtitle: 'آخرین تغییر ۲ ماه پیش',
-                            onTap: () {},
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
 
                       // ── اعلان‌ها و صدا ──
                       _SectionTitle(title: 'اعلان‌ها و صدا'),
@@ -206,8 +265,10 @@ class _SettingsPageState extends State<SettingsPage> {
                             title: 'اعلان‌ها',
                             subtitle: 'دریافت اعلان‌های عمومی',
                             value: notifications,
-                            onChanged: (v) =>
-                                setState(() => notifications = v),
+                            onChanged: (v) {
+                              setState(() => notifications = v);
+                              _savePreference('settings_notifications', v);
+                            },
                           ),
                           _Divider(),
                           _SwitchTile(
@@ -216,17 +277,10 @@ class _SettingsPageState extends State<SettingsPage> {
                             title: 'یادآوری تمرین روزانه',
                             subtitle: 'هر روز ساعت ۱۸:۰۰',
                             value: reminders,
-                            onChanged: (v) =>
-                                setState(() => reminders = v),
-                          ),
-                          _Divider(),
-                          _SwitchTile(
-                            icon: Icons.volume_up_outlined,
-                            iconColor: SettingsColors.purple,
-                            title: 'صداها',
-                            subtitle: 'افکت صوتی دکمه‌ها و پاسخ‌ها',
-                            value: sounds,
-                            onChanged: (v) => setState(() => sounds = v),
+                            onChanged: (v) {
+                              setState(() => reminders = v);
+                              _savePreference('settings_reminders', v);
+                            },
                           ),
                           _Divider(),
                           _SwitchTile(
@@ -235,33 +289,11 @@ class _SettingsPageState extends State<SettingsPage> {
                             title: 'لرزش',
                             subtitle: 'بازخورد لرزه‌ای هنگام تعامل',
                             value: vibration,
-                            onChanged: (v) => setState(() => vibration = v),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
-
-                      // ── ترجیحات یادگیری ──
-                      _SectionTitle(title: 'ترجیحات یادگیری'),
-                      const SizedBox(height: 10),
-                      _SettingsCard(
-                        children: [
-
-                          _ActionTile(
-                            icon: Icons.flag_outlined,
-                            iconColor: SettingsColors.orange,
-                            title: 'هدف روزانه',
-                            subtitle: dailyGoal,
-                            onTap: () => _showGoalSheet(context),
-                          ),
-                          _Divider(),
-                          _SwitchTile(
-                            icon: Icons.play_circle_outline_rounded,
-                            iconColor: SettingsColors.purple,
-                            title: 'پخش خودکار صوت',
-                            subtitle: 'پخش خودکار فایل‌های صوتی',
-                            value: autoPlay,
-                            onChanged: (v) => setState(() => autoPlay = v),
+                            onChanged: (v) {
+                              setState(() => vibration = v);
+                              _savePreference('settings_vibration', v);
+                              if (v) HapticFeedback.mediumImpact();
+                            },
                           ),
                         ],
                       ),
@@ -277,7 +309,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             iconColor: SettingsColors.primary,
                             title: 'مرکز راهنما',
                             subtitle: 'سؤالات متداول و آموزش‌ها',
-                            onTap: () {},
+                            onTap: () => _showInfoDialog(context, 'مرکز راهنما', 'برای استفاده از کتاب‌ها، کلاس‌ها و آزمون‌ها از بخش‌های اصلی برنامه استفاده کنید.'),
                           ),
                           _Divider(),
                           _ActionTile(
@@ -285,7 +317,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             iconColor: SettingsColors.purple,
                             title: 'تماس با پشتیبانی',
                             subtitle: '۲۴ ساعت در هفته',
-                            onTap: () {},
+                            onTap: () => _showInfoDialog(context, 'تماس با پشتیبانی', 'اطلاعات تماس پشتیبانی هنوز در تنظیمات سامانه ثبت نشده است.'),
                           ),
                           _Divider(),
                           _ActionTile(
@@ -293,7 +325,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             iconColor: SettingsColors.errorRed,
                             title: 'گزارش مشکل',
                             subtitle: 'اشکالات برنامه را به ما گزارش بده',
-                            onTap: () {},
+                            onTap: () => _showInfoDialog(context, 'گزارش مشکل', 'برای ثبت و پیگیری گزارش مشکل، لازم است مسیر پشتیبانی سامانه پیکربندی شود.'),
                           ),
                         ],
                       ),
@@ -308,37 +340,30 @@ class _SettingsPageState extends State<SettingsPage> {
                             icon: Icons.info_outline_rounded,
                             iconColor: SettingsColors.primary,
                             title: 'درباره پارسه',
-                            subtitle: 'نسخه ۲.۴.۱',
-                            onTap: () {},
+                            subtitle: 'نسخه ۱.۰.۰',
+                            onTap: () => _showInfoDialog(context, 'درباره پارسه', 'پارسه، سامانه آموزش و ارزیابی زبان است. نسخه برنامه: ۱.۰.۰.'),
                           ),
                           _Divider(),
                           _ActionTile(
                             icon: Icons.description_outlined,
                             iconColor: SettingsColors.textGray,
                             title: 'قوانین و مقررات',
-                            onTap: () {},
+                            onTap: () => _showInfoDialog(context, 'قوانین و مقررات', 'متن رسمی قوانین و مقررات هنوز در سامانه منتشر نشده است.'),
                           ),
                           _Divider(),
                           _ActionTile(
                             icon: Icons.privacy_tip_outlined,
                             iconColor: SettingsColors.textGray,
                             title: 'حریم خصوصی',
-                            onTap: () {},
+                            onTap: () => _showInfoDialog(context, 'حریم خصوصی', 'متن رسمی سیاست حریم خصوصی هنوز در سامانه منتشر نشده است.'),
                           ),
-                          _Divider(),
-                          _ActionTile(
-                            icon: Icons.star_outline_rounded,
-                            iconColor: SettingsColors.gold,
-                            title: 'امتیاز دادن به برنامه',
-                            subtitle: 'نظرت رو در کافه‌بازار بده',
-                            onTap: () {},
-                          ),
+
                         ],
                       ),
                       const SizedBox(height: 24),
 
                       // ── دکمه خروج ──
-                      _LogoutButton(onTap: () => _showLogoutDialog(context)),
+                      _LogoutButton(onTap: () => _showLogoutDialog(context), loading: _loggingOut),
                       const SizedBox(height: 16),
 
                       // ── کپی‌رایت ──
@@ -445,41 +470,38 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  void _showLogoutDialog(BuildContext context) {
-    showDialog(
+  void _showInfoDialog(BuildContext context, String title, String message) {
+    showDialog<void>(
       context: context,
       builder: (_) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: const Text(
-            'خروج از حساب',
-            style: TextStyle(
-              color: SettingsColors.textPrimary,
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          content: const Text(
-            'آیا مطمئن هستید که می‌خواهید از حساب خود خارج شوید؟',
-            style: TextStyle(color: SettingsColors.textDark, fontSize: 13),
-          ),
+          title: Text(title),
+          content: Text(message),
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('متوجه شدم'))],
+        ),
+      ),
+    );
+  }
+
+  void _showLogoutDialog(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (_) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('خروج از حساب', style: TextStyle(color: SettingsColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w800)),
+          content: const Text('آیا مطمئن هستید که می‌خواهید از حساب خود خارج شوید؟', style: TextStyle(color: SettingsColors.textDark, fontSize: 13)),
           actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
             TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('انصراف'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              style: TextButton.styleFrom(
-                foregroundColor: SettingsColors.errorRed,
-              ),
-              child: const Text(
-                'خروج',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
+              onPressed: _loggingOut ? null : () {
+                Navigator.pop(context);
+                _logout();
+              },
+              style: TextButton.styleFrom(foregroundColor: SettingsColors.errorRed),
+              child: const Text('خروج', style: TextStyle(fontWeight: FontWeight.w800)),
             ),
           ],
         ),
@@ -570,15 +592,7 @@ class _ProfileHeader extends StatelessWidget {
                     ],
                   ),
                 ),
-                IconButton(
-                  onPressed: () {},
-                  icon: const Icon(Icons.edit_rounded,
-                      color: SettingsColors.primary, size: 18),
-                  style: IconButton.styleFrom(
-                    backgroundColor: SettingsColors.primary.withValues(alpha: 0.15),
-                    minimumSize: const Size(36, 36),
-                  ),
-                ),
+
               ],
             ),
             const SizedBox(height: 18),
@@ -1016,13 +1030,14 @@ class _OptionRow extends StatelessWidget {
 
 class _LogoutButton extends StatelessWidget {
   final VoidCallback onTap;
-  const _LogoutButton({required this.onTap});
+  final bool loading;
+  const _LogoutButton({required this.onTap, this.loading = false});
 
   @override
   Widget build(BuildContext context) => SizedBox(
         height: 54,
         child: OutlinedButton(
-          onPressed: () {
+          onPressed: loading ? null : () {
             HapticFeedback.selectionClick();
             onTap();
           },
@@ -1040,7 +1055,7 @@ class _LogoutButton extends StatelessWidget {
             children: const [
               Icon(Icons.logout_rounded, size: 20),
               SizedBox(width: 8),
-              Text(
+              if (loading) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) else Text(
                 'خروج از حساب کاربری',
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
