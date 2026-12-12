@@ -470,7 +470,8 @@ class _PracticeHubState extends State<_PracticeHub>{
   List<Map<String,dynamic>> get _items=>_selected==0?_exams:_exercises;
   void _openAll()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>_selected==0?const ExamsPage():const ExercisesPage()));
   void _openExam(Map<String,dynamic> exam){
-    final id=int.tryParse('${exam['id']??exam['exam_id']??''});
+    final rawId = exam['id'] ?? exam['exam_id'];
+    final id = int.tryParse(rawId?.toString() ?? '');
     if(id==null)return;
     Navigator.push(context,MaterialPageRoute(builder:(_)=>StudentExamPage(examId:id,title:(exam['title']??'آزمون').toString())));
   }
