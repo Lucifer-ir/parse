@@ -63,7 +63,7 @@ class _HomeCourseData {
       if (value != null && value >= 1 && value <= total) return value;
     }
     final title = (exam['section_title'] ?? '').toString();
-    final match = RegExp(r'(?:بخش|section)?\\s*([0-9۰-۹]{1,2})', caseSensitive: false).firstMatch(title);
+    final match = RegExp(r'(?:بخش|section)?\s*([0-9۰-۹]{1,2})', caseSensitive: false).firstMatch(title);
     if (match != null) {
       final raw = match.group(1)!.replaceAllMapped(RegExp(r'[۰-۹]'), (m) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(m[0]!).toString());
       final value = int.tryParse(raw);
