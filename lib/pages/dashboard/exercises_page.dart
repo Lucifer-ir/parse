@@ -276,8 +276,17 @@ class _StudentExercisePageState extends State<StudentExercisePage> {
 
   dynamic _answerFor(int index, Map<String, dynamic> analysis) {
     final raw = _map(saved['answers_json'] ?? result?['answers']);
-    return raw[index.toString()] ?? raw[index] ?? analysis['student_answer'] ?? analysis['your_answer'] ?? analysis['selected_answer'];
+    return raw[index.toString()] ?? raw[index] ?? answers[index] ?? analysis['student_answer'] ?? analysis['your_answer'] ?? analysis['selected_answer'];
   }
+
+  Widget _answerBox(String title, String value, Color color) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(color: color.withOpacity(.07), borderRadius: BorderRadius.circular(12), border: Border.all(color: color.withOpacity(.25))),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 5), Text(value, style: const TextStyle(color: _ink, height: 1.7)),
+    ]),
+  );
 
   Widget _answerBox(String title, String value, Color color) => Container(
     padding: const EdgeInsets.all(12),
