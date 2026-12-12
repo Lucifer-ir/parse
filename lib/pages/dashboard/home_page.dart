@@ -24,6 +24,22 @@ DateTime? _homeDate(Object? value) {
   if(raw.isEmpty)return null;
   return DateTime.tryParse(raw.replaceFirst(' ','T'));
 }
+
+String _jalaliDate(DateTime date) {
+  final gy=date.year,gm=date.month,gd=date.day;
+  const gdm=[0,31,59,90,120,151,181,212,243,273,304,334];
+  var jy=gy<=1600?0:979;
+  final year=gy<=1600?gy-621:gy-1600;
+  final gy2=gm>2?year+1:year;
+  var days=365*year+((gy2+3)~/4)-((gy2+99)~/100)+((gy2+399)~/400)-80+gd+gdm[gm-1];
+  jy+=33*(days~/12053);days%=12053;
+  jy+=4*(days~/1461);days%=1461;
+  if(days>365){jy+=(days-1)~/365;days=(days-1)%365;}
+  final jm=days<186?1+days~/31:7+(days-186)~/30;
+  final jd=1+(days<186?days%31:(days-186)%30);
+  return '${_faNumber(jy)}/${_faNumber(jm.toString().padLeft(2,'0'))}/${_faNumber(jd.toString().padLeft(2,'0'))}';
+}
+
 class _HomeCourseData {
   final Map<String,dynamic> dashboard;
   final List<Map<String,dynamic>> exams;
@@ -357,7 +373,7 @@ class _NextExamCardState extends State<_NextExamCard>{
         Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           const Text('آزمون بعدی',style:TextStyle(color:_muted,fontSize:12,fontWeight:FontWeight.w700)),
           const SizedBox(height:3),Text(_loading?'در حال دریافت…':title,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:_ink,fontSize:16,fontWeight:FontWeight.w900)),
-          const SizedBox(height:3),Text(exam==null?'': 'مهلت شرکت: ${due==null?'نامشخص':'${_faNumber(due.year)}/${_faNumber(due.month)}/${_faNumber(due.day)}'}',style:const TextStyle(color:_muted,fontSize:11)),
+          const SizedBox(height:3),Text(exam==null?'': 'مهلت شرکت: ${due==null?'نامشخص':_jalaliDate(due)}',style:const TextStyle(color:_muted,fontSize:11)),
         ])),
       ]),
       const Padding(padding:EdgeInsets.symmetric(vertical:10),child:Divider(height:1,color:_line)),
@@ -443,55 +459,72 @@ class _PracticeHub extends StatefulWidget {
 class _PracticeHubState extends State<_PracticeHub>{
   int _selected=0;bool _loading=true;String? _error;
   List<Map<String,dynamic>> _exams=[],_exercises=[];
-  final List<String> _skills=const ['Speaking','Listening','Writing','Reading','Grammar','Vocabulary'];
-  final List<String> _labels=const ['اسپیکینگ','لیسنینگ','رایتینگ','ریدینگ','گرامر','واژگان'];
-  final List<IconData> _icons=const [Icons.mic_rounded,Icons.headphones_rounded,Icons.edit_note_rounded,Icons.menu_book_rounded,Icons.rule_rounded,Icons.translate_rounded];
   @override void initState(){super.initState();_load();}
   Future<void> _load()async{
-    try{final r=await Future.wait([ParseApi.get('student/exams'),ParseApi.get('student/exercises')]);
-      if(!mounted)return;setState(()=>{_exams=ParseApi.dataList(r[0]),_exercises=ParseApi.dataList(r[1]),_loading=false,_error=null});
+    try{
+      final r=await Future.wait([ParseApi.get('student/exams'),ParseApi.get('student/exercises')]);
+      if(!mounted)return;
+      setState(()=>{_exams=ParseApi.dataList(r[0]),_exercises=ParseApi.dataList(r[1]),_loading=false,_error=null});
     }catch(e){if(mounted)setState(()=>{_loading=false,_error=e.toString()});}
   }
-  String _norm(dynamic v)=>v.toString().toLowerCase().replaceAll(RegExp(r'[^a-z]'),'');
-  int _count(String skill){
-    final rows=_selected==0?_exams:_exercises;
-    return rows.where((e){
-      final value=_norm(e['skill']??e['section_title']??e['title']??'');
-      final key=_norm(skill);
-      if(value.isEmpty)return false;
-      return value.contains(key)||key.contains(value);
-    }).length;
-  }
-  void _openList(){
-    Navigator.push(context,MaterialPageRoute(builder:(_)=>_selected==0?const ExamsPage():const ExercisesPage()));
+  List<Map<String,dynamic>> get _items=>_selected==0?_exams:_exercises;
+  void _openAll()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>_selected==0?const ExamsPage():const ExercisesPage()));
+  void _openExam(Map<String,dynamic> exam){
+    final id=int.tryParse('${exam['id']??exam['exam_id']??''});
+    if(id==null)return;
+    Navigator.push(context,MaterialPageRoute(builder:(_)=>StudentExamPage(examId:id,title:(exam['title']??'آزمون').toString())));
   }
   @override Widget build(BuildContext context){
-    final width=MediaQuery.sizeOf(context).width,cardWidth=width*.69;
+    final items=_items.take(6).toList();
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Row(children:[
         const Expanded(child:Text('تمرین‌ها و آزمون‌ها',style:TextStyle(color:_ink,fontSize:19,fontWeight:FontWeight.w900,fontFamily:'Estedad'))),
-        TextButton(onPressed:_openList,child:const Text('مشاهده همه',style:TextStyle(color:_mintDeep,fontWeight:FontWeight.w800))),
+        TextButton(onPressed:_openAll,child:const Text('مشاهده همه',style:TextStyle(color:_mintDeep,fontWeight:FontWeight.w800))),
       ]),
-      const SizedBox(height:5),const Text('فعالیت‌ها را بر اساس نوع و مهارت انتخاب کن',style:TextStyle(color:_muted,fontSize:12,fontFamily:'Estedad')),
+      const SizedBox(height:5),
+      const Text('آخرین آزمون‌ها و تمرین‌های منتشرشده',style:TextStyle(color:_muted,fontSize:12,fontFamily:'Estedad')),
       const SizedBox(height:13),
       Container(padding:const EdgeInsets.all(4),decoration:BoxDecoration(color:_boxBg,border:Border.all(color:_line),borderRadius:BorderRadius.circular(16)),child:Row(children:[
         Expanded(child:_tab('آزمون‌ها',0)),Expanded(child:_tab('تکالیف و تمرین‌ها',1)),
       ])),
       const SizedBox(height:13),
       if(_loading)const SizedBox(height:150,child:Center(child:CircularProgressIndicator(color:_mint)))
-      else if(_error!=null)Container(height:140,alignment:Alignment.center,child:Text(_error!,textAlign:TextAlign.center,style:const TextStyle(color:_muted)))
-      else SizedBox(height:153,child:ListView.separated(scrollDirection:Axis.horizontal,clipBehavior:Clip.none,itemCount:_skills.length,separatorBuilder:(_,__)=>const SizedBox(width:9),itemBuilder:(context,i){
-        final count=_count(_skills[i]);
-        return SizedBox(width:cardWidth*.56,child:InkWell(onTap:_openList,borderRadius:BorderRadius.circular(18),child:Container(padding:const EdgeInsets.all(13),decoration:BoxDecoration(color:_boxBg,borderRadius:BorderRadius.circular(18),border:Border.all(color:_line)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
-          Container(width:38,height:38,decoration:BoxDecoration(color:_softMint,borderRadius:BorderRadius.circular(12)),child:Icon(_icons[i],color:_mintDeep,size:21)),
-          Text(_labels[i],style:const TextStyle(color:_ink,fontSize:15,fontWeight:FontWeight.w900)),
-          Text('${_faNumber(count)} مورد',style:const TextStyle(color:_muted,fontSize:11)),
-          Text(count>0?'مشاهده فعالیت‌ها':'فعلاً موردی نیست',style:const TextStyle(color:_mintDeep,fontSize:10,fontWeight:FontWeight.w800)),
-        ]))));
-      })),
+      else if(_error!=null)Container(height:120,alignment:Alignment.center,child:Text(_error!,textAlign:TextAlign.center,style:const TextStyle(color:_muted)))
+      else if(items.isEmpty)Container(height:110,alignment:Alignment.center,decoration:BoxDecoration(color:_boxBg,borderRadius:BorderRadius.circular(16),border:Border.all(color:_line)),child:Text(_selected==0?'آزمونی برای نمایش وجود ندارد':'تمرینی برای نمایش وجود ندارد',style:const TextStyle(color:_muted,fontSize:12)))
+      else SizedBox(height:154,child:ListView.separated(
+        scrollDirection:Axis.horizontal,clipBehavior:Clip.none,itemCount:items.length,
+        separatorBuilder:(_,__)=>const SizedBox(width:10),
+        itemBuilder:(context,index){
+          final item=items[index];
+          final title=(item['title']??item['name']??(_selected==0?'آزمون':'تمرین آموزشی')).toString();
+          final done=_selected==0
+            ?(int.tryParse('${item['response_count']??0}'.toString())??0)>0
+            :(item['submission_id']!=null&&(item['submission_status']??'').toString().isNotEmpty);
+          final status=_selected==0
+            ?(done?'انجام‌شده':(item['availability']=='expired'?'مهلت تمام‌شده':item['availability']=='available'?'آماده شرکت':'زمان‌بندی‌شده'))
+            :(done?'ثبت‌شده':'جدید');
+          final color=done?const Color(0xFF168653):(status=='مهلت تمام‌شده'?const Color(0xFFD94B55):_mintDeep);
+          return SizedBox(width:MediaQuery.sizeOf(context).width*.68,child:InkWell(
+            onTap:()=>_selected==0?_openExam(item):_openAll(),
+            borderRadius:BorderRadius.circular(18),
+            child:Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:_boxBg,borderRadius:BorderRadius.circular(18),border:Border.all(color:_line)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
+              Row(children:[
+                Container(width:38,height:38,decoration:BoxDecoration(color:_softMint,borderRadius:BorderRadius.circular(12)),child:Icon(_selected==0?Icons.assignment_outlined:Icons.menu_book_rounded,color:_mintDeep,size:21)),
+                const Spacer(),
+                Container(padding:const EdgeInsets.symmetric(horizontal:9,vertical:5),decoration:BoxDecoration(color:color.withOpacity(.09),borderRadius:BorderRadius.circular(20)),child:Text(status,style:TextStyle(color:color,fontSize:10,fontWeight:FontWeight.w800))),
+              ]),
+              Text(title,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:_ink,fontSize:14,fontWeight:FontWeight.w900)),
+              Text(_selected==0?'آزمون دوره':(item['level']??'تمرین آموزشی').toString(),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:_muted,fontSize:11)),
+            ])),
+          ));
+        },
+      )),
     ]);
   }
-  Widget _tab(String label,int index)=>GestureDetector(onTap:()=>setState(()=>_selected=index),child:AnimatedContainer(duration:const Duration(milliseconds:180),padding:const EdgeInsets.symmetric(vertical:11,horizontal:8),decoration:BoxDecoration(color:_selected==index?_mintDeep:Colors.transparent,borderRadius:BorderRadius.circular(12)),child:Text(label,textAlign:TextAlign.center,style:TextStyle(fontFamily:'Estedad',fontSize:12,fontWeight:FontWeight.w800,color:_selected==index?Colors.white:_muted))));
+  Widget _tab(String label,int index)=>GestureDetector(
+    onTap:()=>setState(()=>_selected=index),
+    child:AnimatedContainer(duration:const Duration(milliseconds:180),padding:const EdgeInsets.symmetric(vertical:11,horizontal:8),decoration:BoxDecoration(color:_selected==index?_mintDeep:Colors.transparent,borderRadius:BorderRadius.circular(12)),child:Text(label,textAlign:TextAlign.center,style:TextStyle(fontFamily:'Estedad',fontSize:12,fontWeight:FontWeight.w800,color:_selected==index?Colors.white:_muted))),
+  );
 }
 
 // ─── Kept for compatibility with the existing app ──────────────────────
