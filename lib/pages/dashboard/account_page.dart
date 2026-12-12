@@ -80,7 +80,38 @@ class _AccountPageState extends State<AccountPage> {
             icon: const Icon(Icons.refresh), label: const Text('تلاش مجدد')),
         ]))
       else ...[
-        PageCard(child: Row(children: [
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF123B3A), Color(0xFF087E78)],
+              begin: Alignment.topRight, end: Alignment.bottomLeft,
+            ),
+            borderRadius: BorderRadius.circular(26),
+            boxShadow: const [BoxShadow(color: Color(0x22087E78), blurRadius: 18, offset: Offset(0, 8))],
+          ),
+          child: Row(children: [
+            Container(width: 58, height: 58,
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: .16), borderRadius: BorderRadius.circular(19)),
+              child: const Icon(Icons.person_rounded, color: Colors.white, size: 32)),
+            const SizedBox(width: 14),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_text(_student['name'], _text(_user['name'], 'دانش‌آموز')),
+                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 5),
+              Text('@${_text(_user['username'], '—')}',
+                style: const TextStyle(color: Color(0xFFD4F3EE), fontSize: 12)),
+              const SizedBox(height: 8),
+              Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(color: Colors.white.withValues(alpha: .15), borderRadius: BorderRadius.circular(30)),
+                child: Text('سطح ${_text(_student['level'])}  •  ${_text(_student['language'])}',
+                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700))),
+            ])),
+            IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded, color: Colors.white)),
+          ]),
+        ),
+        const SizedBox(height: 14),
+        Row(children: [
           const CircleAvatar(radius: 31, backgroundColor: Color(0xFFE7FBF7),
             child: Icon(Icons.person_rounded, color: pageMint, size: 34)),
           const SizedBox(width: 13),
@@ -145,7 +176,7 @@ class _AccountPageState extends State<AccountPage> {
             onTap: () => Navigator.pushNamed(context, AppRoutes.settings)),
           _AccountAction(icon: Icons.notifications_none_rounded, title: 'اعلان‌ها',
             onTap: () => Navigator.pushNamed(context, AppRoutes.notifications)),
-          _AccountAction(icon: Icons.workspace_premium_outlined, title: 'کارنامه‌ها', onTap: () {}),
+
         ])),
       ],
     ],
