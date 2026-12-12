@@ -11,7 +11,7 @@ const _ink = Color(0xFF152238), _muted = Color(0xFF777982), _mint = Color(0xFF08
 
 class BooksPage extends StatefulWidget { const BooksPage({super.key}); @override State<BooksPage> createState()=>_BooksPageState(); }
 class _BooksPageState extends State<BooksPage>{
-  List<_Book> _books=[]; final Map<String,double> _progress={}; final Map<String,String> _paths={}; final Map<String,double> _downloads={}; final _search=TextEditingController(); bool _searching=false; bool _loading=true;
+  List<_Book> _books=[]; final Map<String,double> _progress={}; final Map<String,int> _lastPages={}; final Map<String,String> _paths={}; final Map<String,double> _downloads={}; final _search=TextEditingController(); bool _searching=false; bool _loading=true;
   @override void initState(){super.initState();_loadCatalog();}
   Future<void> _loadCatalog() async {
     try {
@@ -34,7 +34,7 @@ class _BooksPageState extends State<BooksPage>{
       if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(error.toString())));
     } finally { if(mounted)setState(()=>_loading=false); }
   }
-  Future<void> _loadLocal() async {final prefs=await SharedPreferences.getInstance(); for(final b in _books){final path=prefs.getString('book_${b.id}');if(path!=null&&File(path).existsSync())_paths[b.id]=path;_progress[b.id]=prefs.getDouble('progress_${b.id}')??0;} if(mounted)setState((){});}
+  Future<void> _loadLocal() async {final prefs=await SharedPreferences.getInstance(); for(final b in _books){final path=prefs.getString('book_${b.id}');if(path!=null&&File(path).existsSync())_paths[b.id]=path;_progress[b.id]=prefs.getDouble('progress_${b.id}')??0;_lastPages[b.id]=prefs.getInt('book_page_${b.id}')??1;} if(mounted)setState((){});}
   List<_Book> get _filtered{final q=_search.text.trim().toLowerCase();return q.isEmpty?_books:_books.where((b)=>b.title.toLowerCase().contains(q)).toList();}
   Future<void> _download(_Book b) async {
     if (_downloads.containsKey(b.id)) return;
@@ -132,11 +132,13 @@ class _BooksPageState extends State<BooksPage>{
         builder: (_) => _PdfReader(
           book: b,
           path: path,
-          progress: _progress[b.id] ?? 0,
-          onProgress: (p) async {
-            _progress[b.id] = p;
+          initialPage: _lastPages[b.id] ?? 1,
+          onPageProgress: (page, fraction) async {
+            _lastPages[b.id] = page;
+            _progress[b.id] = fraction;
             final prefs = await SharedPreferences.getInstance();
-            await prefs.setDouble('progress_${b.id}', p);
+            await prefs.setInt('book_page_${b.id}', page);
+            await prefs.setDouble('progress_${b.id}', fraction);
             if (mounted) setState(() {});
           },
         ),
@@ -161,9 +163,9 @@ class _BookTile extends StatelessWidget{final _Book book;final String? path;fina
 class _PdfReader extends StatefulWidget {
   final _Book book;
   final String path;
-  final double progress;
-  final ValueChanged<double> onProgress;
-  const _PdfReader({required this.book, required this.path, required this.progress, required this.onProgress});
+  final int initialPage;
+  final void Function(int page, double fraction) onPageProgress;
+  const _PdfReader({required this.book, required this.path, required this.initialPage, required this.onPageProgress});
   @override State<_PdfReader> createState() => _PdfReaderState();
 }
 
@@ -171,24 +173,27 @@ class _PdfReaderState extends State<_PdfReader> {
   late PdfControllerPinch _controller;
   int _page = 0;
   int _pages = 0;
-  bool _night = false, _pen = false, _highlight = false;
-  final List<List<Offset>> _strokes = [];
-  final List<Offset> _current = [];
+  bool _night = false;
+  Timer? _noteSaveTimer;
+  int _notePage = 0;
   final TextEditingController _note = TextEditingController();
   final FocusNode _noteFocus = FocusNode();
 
   @override
   void initState() {
     super.initState();
-    final initialPage = widget.progress > 0 ? 1 : 1;
-    _controller = PdfControllerPinch(document: PdfDocument.openFile(widget.path), initialPage: initialPage);
+    _notePage = (widget.initialPage - 1).clamp(0, 1000000);
+    _controller = PdfControllerPinch(document: PdfDocument.openFile(widget.path), initialPage: widget.initialPage < 1 ? 1 : widget.initialPage);
   }
 
   void _pageChanged(int pageNumber) {
     final zeroBased = (pageNumber - 1).clamp(0, _pages > 0 ? _pages - 1 : 0);
     if (!mounted) return;
     setState(() => _page = zeroBased);
-    if (_pages > 0) widget.onProgress((zeroBased + 1) / _pages);
+    if (_pages > 0) widget.onPageProgress(zeroBased + 1, (zeroBased + 1) / _pages);
+    _noteSaveTimer?.cancel();
+    _saveNoteForPage(_notePage, _note.text);
+    _notePage = zeroBased;
     _loadNote(zeroBased);
   }
 
@@ -199,15 +204,9 @@ class _PdfReaderState extends State<_PdfReader> {
   }
 
   Future<void> _restoreProgress(int pagesCount) async {
-    if (pagesCount <= 0 || widget.progress <= 0) return;
-    final target = (widget.progress * pagesCount).floor().clamp(1, pagesCount);
-    if (target > 1) {
-      await _controller.animateToPage(
-        pageNumber: target,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeInOut,
-      );
-    }
+    if (pagesCount <= 0) return;
+    final target = widget.initialPage.clamp(1, pagesCount);
+    if (target > 1) await _controller.animateToPage(pageNumber: target, duration: const Duration(milliseconds: 250), curve: Curves.easeInOut);
   }
 
   Future<void> _previousPage() async {
@@ -222,6 +221,8 @@ class _PdfReaderState extends State<_PdfReader> {
 
   @override
   void dispose() {
+    _noteSaveTimer?.cancel();
+    _saveNoteForPage(_notePage, _note.text);
     _controller.dispose();
     _note.dispose();
     _noteFocus.dispose();
@@ -241,9 +242,6 @@ class _PdfReaderState extends State<_PdfReader> {
           foregroundColor: fg,
           title: Text(widget.book.title, style: const TextStyle(fontSize: 14)),
           actions: [
-            IconButton(tooltip: 'قلم', onPressed: () => setState(() { _pen = !_pen; _highlight = false; }), icon: Icon(Icons.draw, color: _pen ? _mint : null)),
-            IconButton(tooltip: 'هایلایت', onPressed: () => setState(() { _highlight = !_highlight; _pen = false; }), icon: Icon(Icons.highlight, color: _highlight ? _mint : null)),
-            IconButton(tooltip: 'پاک کردن علامت‌ها', onPressed: () => setState(() { _strokes.clear(); _current.clear(); }), icon: const Icon(Icons.delete_outline)),
             IconButton(tooltip: 'شب', onPressed: () => setState(() => _night = !_night), icon: Icon(_night ? Icons.light_mode : Icons.dark_mode)),
           ],
         ),
@@ -261,16 +259,6 @@ class _PdfReaderState extends State<_PdfReader> {
                     },
                     onPageChanged: _pageChanged,
                   ),
-                  if (_pen || _highlight)
-                    Positioned.fill(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onPanStart: (d) { _current.clear(); _current.add(d.localPosition); setState(() {}); },
-                        onPanUpdate: (d) { _current.add(d.localPosition); setState(() {}); },
-                        onPanEnd: (_) { if (_current.length > 1) _strokes.add(List.of(_current)); _current.clear(); setState(() {}); },
-                        child: CustomPaint(painter: _StrokePainter([..._strokes, _current], highlight: _highlight)),
-                      ),
-                    ),
                   if (_night)
                     Positioned.fill(child: IgnorePointer(child: Container(color: Colors.black.withValues(alpha: .28)))),
                 ],
@@ -302,6 +290,10 @@ class _PdfReaderState extends State<_PdfReader> {
                     child: TextField(
                       controller: _note,
                       focusNode: _noteFocus,
+                      onChanged: (_) {
+                        _noteSaveTimer?.cancel();
+                        _noteSaveTimer = Timer(const Duration(milliseconds: 600), () => _saveNoteForPage(_page, _note.text));
+                      },
                       minLines: 1,
                       maxLines: 4,
                       style: TextStyle(color: fg, fontSize: 13),
@@ -325,35 +317,14 @@ class _PdfReaderState extends State<_PdfReader> {
     );
   }
 
-  Future<void> _saveNote() async {
+  Future<void> _saveNoteForPage(int page, String value) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('note_${widget.book.id}_$_page', _note.text);
+    await prefs.setString('note_${widget.book.id}_$page', value);
+  }
+
+  Future<void> _saveNote() async {
+    _noteSaveTimer?.cancel();
+    await _saveNoteForPage(_page, _note.text);
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('یادداشت این صفحه ذخیره شد')));
   }
-}
-
-class _StrokePainter extends CustomPainter {
-  final List<List<Offset>> strokes;
-  final bool highlight;
-  const _StrokePainter(this.strokes, {required this.highlight});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = highlight ? const Color(0x66FFE66D) : const Color(0xFF08CDBB)
-      ..strokeWidth = highlight ? 18 : 3
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    for (final stroke in strokes) {
-      if (stroke.length < 2) continue;
-      final path = Path()..moveTo(stroke.first.dx, stroke.first.dy);
-      for (final point in stroke.skip(1)) {
-        path.lineTo(point.dx, point.dy);
-      }
-      canvas.drawPath(path, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _StrokePainter oldDelegate) => true;
 }
