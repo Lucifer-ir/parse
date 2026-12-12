@@ -26,6 +26,18 @@ DateTime? _homeDate(Object? value) {
   return DateTime.tryParse(raw.replaceFirst(' ','T'));
 }
 
+List<Map<String,dynamic>> _latestRunExams(List<Map<String,dynamic>> exams) {
+  final runNumbers = exams.map((e) => int.tryParse((e['run_number'] ?? '').toString())).whereType<int>().toList();
+  if (runNumbers.isNotEmpty) {
+    final latest = runNumbers.reduce(math.max);
+    return exams.where((e) => int.tryParse((e['run_number'] ?? '').toString()) == latest).toList();
+  }
+  final runIds = exams.map((e) => int.tryParse((e['run_id'] ?? '').toString())).whereType<int>().toList();
+  if (runIds.isEmpty) return exams;
+  final latest = runIds.reduce(math.max);
+  return exams.where((e) => int.tryParse((e['run_id'] ?? '').toString()) == latest).toList();
+}
+
 String _jalaliDate(DateTime date) {
   final gy=date.year,gm=date.month,gd=date.day;
   const gdm=[0,31,59,90,120,151,181,212,243,273,304,334];
@@ -113,15 +125,22 @@ class _HomeCourseData {
       final assignmentStatus = (exam['assignment_status'] ?? '').toString().toLowerCase();
 
       if (availability == 'expired' || (due != null && now.isAfter(due))) {
-        return const Color(0xFFE34D59);
+        return const Color(0xFFE34D59); // مهلت تمام‌شده
       }
       if (['cancelled','canceled','disabled','inactive'].contains(assignmentStatus)) {
-        return const Color(0xFFE2E5E9);
+        return const Color(0xFFE2E5E9); // غیرفعال
+      }
+      if (availability == 'upcoming' || (start != null && now.isBefore(start))) {
+        final startsIn = (start ?? due)?.difference(now);
+        if (startsIn != null && startsIn <= const Duration(hours: 24)) {
+          return const Color(0xFF8B5CF6); // نزدیک به شروع؛ تا ۲۴ ساعت آینده
+        }
+        return const Color(0xFF60A5FA); // زمان‌بندی‌شده؛ بیش از ۲۴ ساعت مانده
       }
       if (availability == 'available' ||
           (start != null && !now.isBefore(start)) ||
           (start == null && (due == null || !now.isAfter(due)))) {
-        return const Color(0xFFF29A28);
+        return const Color(0xFFF29A28); // در حال حاضر قابل شرکت
       }
       return const Color(0xFFE2E5E9);
     });
@@ -188,7 +207,7 @@ class _WeeklyStatsState extends State<_WeeklyStats>{
   Future<void> _load()async{
     try{
       final r=await Future.wait([ParseApi.get('student/exams'),ParseApi.get('student/exercises'),ParseApi.get('student/books')]);
-      final exams=ParseApi.dataList(r[0]),exercises=ParseApi.dataList(r[1]),books=ParseApi.dataList(r[2]);
+      final exams=_latestRunExams(ParseApi.dataList(r[0])),exercises=ParseApi.dataList(r[1]),books=ParseApi.dataList(r[2]);
       if(!mounted)return;
       setState((){
         _examCount=exams.where((e)=>(int.tryParse('${e['response_count']??0}'.toString())??0)==0&&e['availability']!='expired').length;
@@ -280,7 +299,7 @@ class _BookProgressCardState extends State<_BookProgressCard>{
   Future<void> _load()async{
     try{
       final r=await Future.wait([ParseApi.get('student/dashboard'),ParseApi.get('student/exams')]);
-      final dashboard=ParseApi.dataMap(r[0]),exams=ParseApi.dataList(r[1]);
+      final dashboard=ParseApi.dataMap(r[0]),exams=_latestRunExams(ParseApi.dataList(r[1]));
       final completed=exams.where((e)=>(int.tryParse('${e['response_count']??0}'.toString())??0)>0).length;
       if(mounted)setState(()=>{_remaining=math.max(0,12-completed),_progress=math.max(0,12-completed)/12,_loading=false});
     }catch(_){if(mounted)setState(()=>_loading=false);}
@@ -389,7 +408,7 @@ class _NextExamCardState extends State<_NextExamCard>{
   Timer? _timer;
   @override void initState(){super.initState();_load();}
   Future<void> _load()async{
-    try{final response=await ParseApi.get('student/exams');final rows=ParseApi.dataList(response);
+    try{final response=await ParseApi.get('student/exams');final rows=_latestRunExams(ParseApi.dataList(response));
       if(!mounted)return;setState(()=>{_exams=rows,_loading=false});
       _timer?.cancel();_timer=Timer.periodic(const Duration(seconds:1),(_){if(mounted)setState((){});});
     }catch(_){if(mounted)setState(()=>_loading=false);}
@@ -515,7 +534,7 @@ class _PracticeHubState extends State<_PracticeHub>{
     try{
       final r=await Future.wait([ParseApi.get('student/exams'),ParseApi.get('student/exercises')]);
       if(!mounted)return;
-      setState(()=>{_exams=ParseApi.dataList(r[0]),_exercises=ParseApi.dataList(r[1]),_loading=false,_error=null});
+      setState(()=>{_exams=_latestRunExams(ParseApi.dataList(r[0])),_exercises=ParseApi.dataList(r[1]),_loading=false,_error=null});
     }catch(e){if(mounted)setState(()=>{_loading=false,_error=e.toString()});}
   }
   List<Map<String,dynamic>> get _items=>_selected==0?_exams:_exercises;
