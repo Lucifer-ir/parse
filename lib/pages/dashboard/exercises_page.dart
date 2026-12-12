@@ -297,6 +297,17 @@ class _StudentExercisePageState extends State<StudentExercisePage> {
     ]),
   );
 
+  bool _isCorrectOption(String correct, String option, int optionIndex) {
+    final normalized = correct.trim().toLowerCase();
+    final value = option.trim().toLowerCase();
+    final letter = String.fromCharCode(65 + optionIndex).toLowerCase();
+    return normalized == value ||
+        normalized == letter ||
+        normalized == (letter + '.') ||
+        value.startsWith(normalized + '.') ||
+        (normalized.isNotEmpty && value.startsWith(normalized + ' '));
+  }
+
   Widget _reviewQuestion(int index, Map<String, dynamic> q) {
     final a = _questionAnalysis(index);
     final answer = _answerFor(index, a)?.toString() ?? '';
