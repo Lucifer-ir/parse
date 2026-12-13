@@ -80,6 +80,18 @@ class ParsePushService {
     }
   }
 
+  static Future<void> unregisterToken() async {
+    if (!_ready || kIsWeb) return;
+    try {
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token != null && token.isNotEmpty) {
+        await ParseApi.request('DELETE', 'student/push-token', data: {'token': token});
+      }
+    } catch (error) {
+      debugPrint('Parse FCM token unregister failed: $error');
+    }
+  }
+
   static Future<void> _registerToken(String token) async {
     try {
       await ParseApi.post('student/push-token', {
