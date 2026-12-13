@@ -110,6 +110,7 @@ class _SplashScreenState extends State<SplashScreen>
     if (token == null || token.isEmpty) { _open(AppRoutes.welcome); return; }
     try {
       await ParseApi.get('auth/me').timeout(const Duration(seconds: 12));
+      await ParsePushService.syncToken();
       _open(AppRoutes.dashboard);
     } on ApiException catch (e) {
       if (e.statusCode == 401) { await ParseApi.clearToken(); _open(AppRoutes.welcome); }
