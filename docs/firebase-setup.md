@@ -19,7 +19,7 @@ flutter build apk --release \
   --dart-define=PARSE_FIREBASE_STORAGE_BUCKET=YOUR_STORAGE_BUCKET
 ```
 
-FCM initialization is skipped if the required values are missing, so normal API/login functionality can still run. The user is asked for notification permission after login. Foreground pushes are shown through a local notification; background notification payloads are displayed by Android.
+FCM initialization is skipped if the required values are missing, so normal API/login functionality can still run. The user is asked for notification permission after login. Foreground pushes are shown through a local notification; background notification payloads are displayed by Android. For GitHub Actions release builds, add repository Actions secrets with these exact names: `PARSE_FIREBASE_API_KEY`, `PARSE_FIREBASE_APP_ID`, `PARSE_FIREBASE_SENDER_ID`, `PARSE_FIREBASE_PROJECT_ID`, and `PARSE_FIREBASE_STORAGE_BUCKET`. The workflow passes them to both APK and AAB builds.
 
 ## PHP server
 
