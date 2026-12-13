@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../widgets/app_frame.dart';
+import '../../core/api_client.dart';
 
 // ═══════════════════════════════════════════════════════════════════
 //  COLOR THEME  (هماهنگ با سایر صفحات)
@@ -94,98 +95,24 @@ class _DotPatternPainter extends CustomPainter {
 //  NOTIFICATION MODEL
 // ═══════════════════════════════════════════════════════════════════
 
-enum NotifType { lesson, exam, achievement, reminder, social, system }
-
+enum NotifType { lesson, exam, achievement, reminder, social, system, exercise }
 class NotifItem {
-  final String id;
-  final NotifType type;
-  final String title;
-  final String body;
-  final String time;
-  final bool read;
-  final String? actionLabel;
-
-  const NotifItem({
-    required this.id,
-    required this.type,
-    required this.title,
-    required this.body,
-    required this.time,
-    required this.read,
-    this.actionLabel,
-  });
+  final String id; final NotifType type; final String title; final String body;
+  final String time; final bool read; final String? actionLabel;
+  const NotifItem({required this.id,required this.type,required this.title,required this.body,required this.time,required this.read,this.actionLabel});
+  factory NotifItem.fromMap(Map<String,dynamic> row) {
+    final raw=(row['type']??'system').toString().toLowerCase();
+    final type=switch(raw){
+      'lesson'=>NotifType.lesson,'exam'=>NotifType.exam,
+      'achievement'||'result'=>NotifType.achievement,'reminder'=>NotifType.reminder,
+      'social'||'leaderboard'=>NotifType.social,'exercise'=>NotifType.exercise,_=>NotifType.system
+    };
+    final date=DateTime.tryParse((row['created_at']??'').toString());
+    var time='همین حالا';
+    if(date!=null){final d=DateTime.now().difference(date.toLocal());if(d.inMinutes<1){time='همین حالا';}else if(d.inHours<1){time='${d.inMinutes} دقیقه پیش';}else if(d.inDays<1){time='${d.inHours} ساعت پیش';}else if(d.inDays==1){time='دیروز';}else{time='${d.inDays} روز پیش';}}
+    return NotifItem(id:(row['id']??'').toString(),type:type,title:(row['title']??'').toString(),body:(row['body']??'').toString(),time:time,read:row['is_read']==true||row['is_read'].toString()=='1',actionLabel:row['action_label']?.toString());
+  }
 }
-
-// نمونه داده‌ها
-const _allNotifs = <NotifItem>[
-  NotifItem(
-    id: '1',
-    type: NotifType.achievement,
-    title: 'تبریک! یک دستاورد جدید',
-    body: 'شما ۷ روز پیاپی تمرین کردید. ادامه بده!',
-    time: '۲ دقیقه پیش',
-    read: false,
-    actionLabel: 'مشاهده',
-  ),
-  NotifItem(
-    id: '2',
-    type: NotifType.exam,
-    title: 'آزمون تعیین سطح آماده شد',
-    body: 'آزمون تعیین سطح این هفته منتظر شماست. ۴۵ دقیقه زمان داری.',
-    time: '۱۵ دقیقه پیش',
-    read: false,
-    actionLabel: 'شروع آزمون',
-  ),
-  NotifItem(
-    id: '3',
-    type: NotifType.lesson,
-    title: 'درس جدید: زمان گذشته ساده',
-    body: 'درس امروز درباره ساختار Simple Past است. آماده‌ای؟',
-    time: '۱ ساعت پیش',
-    read: false,
-    actionLabel: 'شروع درس',
-  ),
-  NotifItem(
-    id: '4',
-    type: NotifType.reminder,
-    title: 'یادآوری تمرین روزانه',
-    body: 'امروز هنوز تمرین نکردی. فقط ۱۵ دقیقه وقت بگذار!',
-    time: '۳ ساعت پیش',
-    read: true,
-  ),
-  NotifItem(
-    id: '5',
-    type: NotifType.social,
-    title: 'دوستت امتیاز جدید گرفت',
-    body: 'سارا در آزمون هفتگی ۹۲٪ گرفت. تو هم می‌تونی!',
-    time: '۵ ساعت پیش',
-    read: true,
-  ),
-  NotifItem(
-    id: '6',
-    type: NotifType.lesson,
-    title: 'درس به پایان رسید',
-    body: 'تبریک! درس «حال استمراری» را با موفقیت تمام کردی.',
-    time: 'دیروز',
-    read: true,
-  ),
-  NotifItem(
-    id: '7',
-    type: NotifType.system,
-    title: 'به‌روزرسانی جدید',
-    body: 'نسخه ۲.۴.۱ منتشر شد. چند باگ رفع شد و عملکرد بهتر شد.',
-    time: '۲ روز پیش',
-    read: true,
-  ),
-  NotifItem(
-    id: '8',
-    type: NotifType.achievement,
-    title: '۵۰ امتیاز جدید',
-    body: 'برای تکمیل ۳ تمرین شنیداری، ۵۰ امتیاز گرفتی.',
-    time: '۳ روز پیش',
-    read: true,
-  ),
-];
 
 // ═══════════════════════════════════════════════════════════════════
 //  NOTIFICATIONS PAGE
@@ -200,12 +127,14 @@ class NotificationsPage extends StatefulWidget {
 
 class _NotificationsPageState extends State<NotificationsPage> {
   int filter = 0; // 0 = همه، 1 = خوانده‌نشده
-  late List<NotifItem> notifs;
+  List<NotifItem> notifs = [];
+  bool _loading = true;
+  String? _loadError;
 
   @override
   void initState() {
     super.initState();
-    notifs = List.of(_allNotifs);
+    _loadNotifs();
   }
 
   List<NotifItem> get _visible =>
@@ -213,36 +142,32 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   int get _unreadCount => notifs.where((n) => !n.read).length;
 
-  void _markAsRead(String id) {
-    setState(() {
-      final i = notifs.indexWhere((n) => n.id == id);
-      if (i >= 0) notifs[i] = NotifItem(
-        id: notifs[i].id,
-        type: notifs[i].type,
-        title: notifs[i].title,
-        body: notifs[i].body,
-        time: notifs[i].time,
-        read: true,
-        actionLabel: notifs[i].actionLabel,
-      );
-    });
+  Future<void> _loadNotifs() async {
+    if(mounted)setState(()=>_loading=true);
+    try{
+      final response=await ParseApi.get('student/notifications?limit=100');
+      if(!mounted)return;
+      setState(()=>notifs=ParseApi.dataList(response).map(NotifItem.fromMap).toList());
+      setState(()=>_loadError=null);
+    }catch(e){if(mounted)setState(()=>_loadError=e.toString());}
+    finally{if(mounted)setState(()=>_loading=false);}
   }
 
-  void _markAllRead() {
+  Future<void> _markAsRead(String id) async {
+    final i=notifs.indexWhere((n)=>n.id==id);
+    if(i<0||notifs[i].read)return;
+    final old=notifs[i];
+    setState(()=>notifs[i]=NotifItem(id:old.id,type:old.type,title:old.title,body:old.body,time:old.time,read:true,actionLabel:old.actionLabel));
+    try{await ParseApi.post('student/notifications/$id/read',{});}
+    catch(_){if(mounted)setState(()=>notifs[i]=old);}
+  }
+
+  Future<void> _markAllRead() async {
     HapticFeedback.selectionClick();
-    setState(() {
-      notifs = notifs
-          .map((n) => NotifItem(
-                id: n.id,
-                type: n.type,
-                title: n.title,
-                body: n.body,
-                time: n.time,
-                read: true,
-                actionLabel: n.actionLabel,
-              ))
-          .toList();
-    });
+    final previous=List<NotifItem>.of(notifs);
+    setState(()=>notifs=notifs.map((n)=>NotifItem(id:n.id,type:n.type,title:n.title,body:n.body,time:n.time,read:true,actionLabel:n.actionLabel)).toList());
+    try{await ParseApi.post('student/notifications/read-all',{});}
+    catch(_){if(mounted)setState(()=>notifs=previous);}
   }
 
   void _removeAt(String id) {
@@ -407,9 +332,13 @@ class _NotificationsPageState extends State<NotificationsPage> {
                     ),
                     // ── لیست اعلان‌ها ──
                     Expanded(
-                      child: _visible.isEmpty
-                          ? _EmptyState()
-                          : ListView.builder(
+                      child: _loading
+                          ? const Center(child: CircularProgressIndicator(color: NotifColors.primary))
+                          : _loadError != null
+                              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [Text(_loadError!, textAlign: TextAlign.center, style: const TextStyle(color: NotifColors.textGray)), const SizedBox(height: 12), OutlinedButton.icon(onPressed: _loadNotifs, icon: const Icon(Icons.refresh), label: const Text('تلاش مجدد'))])))
+                              : _visible.isEmpty
+                                  ? _EmptyState()
+                                  : RefreshIndicator(onRefresh: _loadNotifs, color: NotifColors.primary, child: ListView.builder(
                               padding: const EdgeInsets.fromLTRB(
                                   16, 8, 16, 24),
                               physics: const BouncingScrollPhysics(),
@@ -444,7 +373,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                   ),
                                 );
                               },
-                            ),
+                            )),
                     ),
                   ],
                 ),
@@ -561,6 +490,7 @@ class _NotifCard extends StatelessWidget {
             Icons.group_rounded,
             'اجتماعی'
           ),
+        NotifType.exercise => (NotifColors.orange, Icons.edit_note_rounded, 'تمرین'),
         NotifType.system => (
             NotifColors.textGray,
             Icons.info_outline_rounded,
