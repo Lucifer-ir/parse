@@ -170,9 +170,15 @@ class _NotificationsPageState extends State<NotificationsPage> {
     catch(_){if(mounted)setState(()=>notifs=previous);}
   }
 
-  void _removeAt(String id) {
+  Future<void> _removeAt(String id) async {
     HapticFeedback.selectionClick();
+    final previous = List<NotifItem>.of(notifs);
     setState(() => notifs.removeWhere((n) => n.id == id));
+    try {
+      await ParseApi.request('DELETE', 'student/notifications/$id');
+    } catch (_) {
+      if (mounted) setState(() => notifs = previous);
+    }
   }
 
   @override
