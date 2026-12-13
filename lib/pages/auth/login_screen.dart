@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/app_routes.dart';
 import '../../core/api_client.dart';
+import '../../core/push_notification_service.dart';
 
 // اگر این صفحه توی همون main.dart است، این ثابت‌ها رو تکراری تعریف نکن
 const Color kGreen = Color(0xFF00A37A);
@@ -126,6 +127,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final token = result['token']?.toString();
       if (token == null || token.isEmpty) throw ApiException('توکن ورود از سرور دریافت نشد.');
       await ParseApi.saveToken(token);
+      await ParsePushService.syncToken();
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('parse_access_token', token);
       await prefs.setString('parse_saved_username', _username.text.trim());
