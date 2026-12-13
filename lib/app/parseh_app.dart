@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../core/push_notification_service.dart';
 import 'app_routes.dart';
 import '../pages/welcome/welcome_screen.dart';
 import '../pages/auth/login_screen.dart';
@@ -11,7 +12,11 @@ import '../pages/account/notifications_page.dart';
 import '../core/api_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-void runParsehApp() => runApp(const ParsehApp());
+Future<void> runParsehApp() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await ParsePushService.initialize();
+  runApp(const ParsehApp());
+}
 
 // ────────────────────────── Palette ──────────────────────────
 const Color kGreen = Color(0xFF00A37A);
