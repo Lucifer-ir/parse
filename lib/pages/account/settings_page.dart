@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api_client.dart';
+import '../../core/push_notification_service.dart';
 import '../../app/app_routes.dart';
 import '../../widgets/app_frame.dart';
 
@@ -174,6 +175,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (_loggingOut) return;
     setState(() => _loggingOut = true);
     try {
+      await ParsePushService.unregisterToken();
       await ParseApi.post('auth/logout', {});
     } catch (_) {
       // Even if the network is unavailable, clear local credentials securely.
