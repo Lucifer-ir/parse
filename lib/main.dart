@@ -1,3 +1,3 @@
 import 'app/parseh_app.dart';
 
-void main() => runParsehApp();
+Future<void> main() => runParsehApp();
