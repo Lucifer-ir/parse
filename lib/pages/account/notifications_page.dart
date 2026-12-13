@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../widgets/app_frame.dart';
 import '../../core/api_client.dart';
+import '../../core/notification_state.dart';
 
 // ═══════════════════════════════════════════════════════════════════
 //  COLOR THEME  (هماهنگ با سایر صفحات)
@@ -147,8 +148,15 @@ class _NotificationsPageState extends State<NotificationsPage> {
     try{
       final response=await ParseApi.get('student/notifications?limit=100');
       if(!mounted)return;
-      setState(()=>notifs=ParseApi.dataList(response).map(NotifItem.fromMap).toList());
-      setState(()=>_loadError=null);
+      final rows = ParseApi.dataList(response).map(NotifItem.fromMap).toList();
+      setState(() {
+        notifs = rows;
+        _loadError = null;
+      });
+      ParseNotificationState.setUnreadCount(
+        ParseNotificationState.unreadCountFromResponse(response) ??
+            rows.where((item) => !item.read).length,
+      );
     }catch(e){if(mounted)setState(()=>_loadError=e.toString());}
     finally{if(mounted)setState(()=>_loading=false);}
   }
@@ -157,27 +165,55 @@ class _NotificationsPageState extends State<NotificationsPage> {
     final i=notifs.indexWhere((n)=>n.id==id);
     if(i<0||notifs[i].read)return;
     final old=notifs[i];
-    setState(()=>notifs[i]=NotifItem(id:old.id,type:old.type,title:old.title,body:old.body,time:old.time,read:true,actionLabel:old.actionLabel));
-    try{await ParseApi.post('student/notifications/$id/read',{});}
-    catch(_){if(mounted)setState(()=>notifs[i]=old);}
+    setState(() => notifs[i] = NotifItem(
+      id: old.id, type: old.type, title: old.title, body: old.body,
+      time: old.time, read: true, actionLabel: old.actionLabel,
+    ));
+    ParseNotificationState.setUnreadCount(_unreadCount);
+    try {
+      await ParseApi.post('student/notifications/$id/read', {});
+    } catch (_) {
+      if (mounted) {
+        setState(() => notifs[i] = old);
+        ParseNotificationState.setUnreadCount(_unreadCount);
+      }
+    }
   }
 
   Future<void> _markAllRead() async {
     HapticFeedback.selectionClick();
     final previous=List<NotifItem>.of(notifs);
-    setState(()=>notifs=notifs.map((n)=>NotifItem(id:n.id,type:n.type,title:n.title,body:n.body,time:n.time,read:true,actionLabel:n.actionLabel)).toList());
-    try{await ParseApi.post('student/notifications/read-all',{});}
-    catch(_){if(mounted)setState(()=>notifs=previous);}
+    setState(() => notifs = notifs.map((n) => NotifItem(
+      id: n.id, type: n.type, title: n.title, body: n.body,
+      time: n.time, read: true, actionLabel: n.actionLabel,
+    )).toList());
+    ParseNotificationState.setUnreadCount(0);
+    try {
+      await ParseApi.post('student/notifications/read-all', {});
+    } catch (_) {
+      if (mounted) {
+        setState(() => notifs = previous);
+        ParseNotificationState.setUnreadCount(
+          previous.where((item) => !item.read).length,
+        );
+      }
+    }
   }
 
   Future<void> _removeAt(String id) async {
     HapticFeedback.selectionClick();
     final previous = List<NotifItem>.of(notifs);
     setState(() => notifs.removeWhere((n) => n.id == id));
+    ParseNotificationState.setUnreadCount(_unreadCount);
     try {
       await ParseApi.request('DELETE', 'student/notifications/$id');
     } catch (_) {
-      if (mounted) setState(() => notifs = previous);
+      if (mounted) {
+        setState(() => notifs = previous);
+        ParseNotificationState.setUnreadCount(
+          previous.where((item) => !item.read).length,
+        );
+      }
     }
   }
 

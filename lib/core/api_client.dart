@@ -174,6 +174,12 @@ class ParseApi {
     await prefs.remove(_tokenKey);
   }
 
+  static Future<bool> hasAuthToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString(_tokenKey);
+    return token != null && token.trim().isNotEmpty;
+  }
+
   static Future<void> saveToken(String token) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_tokenKey, token);
