@@ -358,22 +358,26 @@ class _LevelCardState extends State<_LevelCard>{
 }
 
 String _homeLanguageImage(Map<String, dynamic> dashboard) {
-  // The dashboard response may expose the course language directly or on
-  // its first class row, depending on the API version.
+  // Match the language shown in the account page: student.language.
+  // Class and dashboard language fields remain fallbacks for older API shapes.
+  final student = dashboard['student'] is Map
+      ? Map<String, dynamic>.from(dashboard['student'] as Map)
+      : <String, dynamic>{};
   final data = dashboard['data'] is Map
       ? Map<String, dynamic>.from(dashboard['data'] as Map)
       : dashboard;
-  final classes = data['classes'];
+  final classes = data['classes'] ?? dashboard['classes'];
   final course = classes is List && classes.isNotEmpty && classes.first is Map
       ? Map<String, dynamic>.from(classes.first as Map)
       : <String, dynamic>{};
 
   final candidates = [
+    student['language'],
+    course['language'],
     data['language'],
     data['language_code'],
     data['course_language'],
     data['target_language'],
-    course['language'],
     course['language_code'],
     course['course_language'],
     course['target_language'],
