@@ -357,12 +357,55 @@ class _LevelCardState extends State<_LevelCard>{
   ]));
 }
 
+String _homeLanguageImage(Map<String, dynamic> dashboard) {
+  // The dashboard response may expose the course language directly or on
+  // its first class row, depending on the API version.
+  final data = dashboard['data'] is Map
+      ? Map<String, dynamic>.from(dashboard['data'] as Map)
+      : dashboard;
+  final classes = data['classes'];
+  final course = classes is List && classes.isNotEmpty && classes.first is Map
+      ? Map<String, dynamic>.from(classes.first as Map)
+      : <String, dynamic>{};
+
+  final candidates = [
+    data['language'],
+    data['language_code'],
+    data['course_language'],
+    data['target_language'],
+    course['language'],
+    course['language_code'],
+    course['course_language'],
+    course['target_language'],
+  ];
+
+  final language = candidates
+      .where((value) => value != null)
+      .map((value) => value.toString().trim().toLowerCase())
+      .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+
+  if (RegExp(r'^(en|eng|english)([-_].*)?$').hasMatch(language) ||
+      language.contains('انگلی')) {
+    return 'assets/images/english_home.png';
+  }
+  if (RegExp(r'^(de|deu|ger|german)([-_].*)?$').hasMatch(language) ||
+      language.contains('آلمان')) {
+    return 'assets/images/german_home.png';
+  }
+  if (RegExp(r'^(fr|fra|fre|french)([-_].*)?$').hasMatch(language) ||
+      language.contains('فرانس')) {
+    return 'assets/images/french_home.png';
+  }
+
+  return 'assets/images/home_illustration.png';
+}
+
 class _CourseCard extends StatefulWidget {
   const _CourseCard();
   @override State<_CourseCard> createState()=>_CourseCardState();
 }
 class _CourseCardState extends State<_CourseCard>{
-  bool _loading=true;String _title='دوره آموزشی';int _next=1;
+  bool _loading=true;String _title='دوره آموزشی';String _homeImage='assets/images/home_illustration.png';int _next=1;
   List<Color> _colors=List.filled(12,const Color(0xFFE2E5E9));
   @override void initState(){super.initState();_load();}
   Future<void> _load()async{
@@ -372,7 +415,7 @@ class _CourseCardState extends State<_CourseCard>{
       final courseTitle=((){final c=dashboard['classes'];if(c is List&&c.isNotEmpty&&c.first is Map){final t=(c.first as Map)['title']?.toString().trim();if(t!=null&&t.isNotEmpty)return t;}return 'دوره آموزشی';})();
       final completed=exams.where((e)=>(int.tryParse('${e['response_count']??0}'.toString())??0)>0).length;
       final data=_HomeCourseData(r[0],exams);
-      if(mounted)setState(()=>{_title=courseTitle,_next=(completed+1).clamp(1,12),_colors=data.sectionColors,_loading=false});
+      if(mounted)setState(()=>{_title=courseTitle,_homeImage=_homeLanguageImage(dashboard),_next=(completed+1).clamp(1,12),_colors=data.sectionColors,_loading=false});
     }catch(_){if(mounted)setState(()=>_loading=false);}
   }
   @override Widget build(BuildContext context)=>_Surface(padding:const EdgeInsets.fromLTRB(16,17,16,14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -383,7 +426,7 @@ class _CourseCardState extends State<_CourseCard>{
         Text('آزمون ${_faNumber(_next)} از ${_faNumber(12)}',textAlign:TextAlign.right,style:const TextStyle(color:_ink,fontSize:22,fontWeight:FontWeight.w900)),
       ])),
       const SizedBox(width:4),
-      SizedBox(width:82,height:86,child:Image.asset('assets/images/home_illustration.png',fit:BoxFit.contain,alignment:Alignment.topCenter,errorBuilder:(_,__,___)=>const Icon(Icons.menu_book_rounded,size:60,color:_mint))),
+      SizedBox(width:82,height:86,child:Image.asset(_homeImage,fit:BoxFit.contain,alignment:Alignment.topCenter,errorBuilder:(_,__,___)=>const Icon(Icons.menu_book_rounded,size:60,color:_mint))),
     ]),
     const Spacer(),
     SizedBox(height:76,child:GridView.builder(
