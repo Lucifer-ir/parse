@@ -28,6 +28,9 @@ flutter:
     - assets/images/logo-parse.png
     - assets/images/character.webp
     - assets/images/home_illustration.png
+    - assets/images/english_home.png
+    - assets/images/german_home.png
+    - assets/images/french_home.png
   fonts:
     - family: Estedad
       fonts:
