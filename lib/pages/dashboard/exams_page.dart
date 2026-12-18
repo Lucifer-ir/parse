@@ -116,6 +116,46 @@ class ExamsPage extends StatefulWidget {
 
 class _ExamsPageState extends State<ExamsPage> {
   int filter = 0;
+  String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  DateTime _examCreatedAt(Map<String, dynamic> row) {
+    final raw = row['created_at'] ??
+        row['createdAt'] ??
+        row['created_on'] ??
+        row['createdOn'] ??
+        row['creation_date'] ??
+        row['created'];
+    if (raw is int) {
+      return DateTime.fromMillisecondsSinceEpoch(raw < 1000000000000 ? raw * 1000 : raw);
+    }
+    if (raw is num) {
+      final value = raw.toInt();
+      return DateTime.fromMillisecondsSinceEpoch(value < 1000000000000 ? value * 1000 : value);
+    }
+    return DateTime.tryParse(raw?.toString() ?? '')?.toLocal() ??
+        DateTime.fromMillisecondsSinceEpoch(0);
+  }
+
+  bool _isActiveExam(Map<String, dynamic> row) {
+    final availability = row['availability']?.toString().toLowerCase();
+    final status = row['status']?.toString().toLowerCase();
+    return row['is_active'] == true ||
+        row['isActive'] == true ||
+        row['active'] == true ||
+        row['is_published'] == true ||
+        row['isPublished'] == true ||
+        availability == 'available' ||
+        status == 'active' ||
+        status == 'published';
+  }
+
   List<ExamItem> _exams = [];
   bool _loading = true;
   String? _error;
@@ -146,7 +186,13 @@ class _ExamsPageState extends State<ExamsPage> {
         // Keep the exam list available if result history is temporarily unavailable.
       }
       const colors = [Color(0xFF168F89), Color(0xFF426B9A), Color(0xFF98734B), Color(0xFF7B6A9B)];
-      final items = rows.map((row) {
+      final sourceRows = rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+      sourceRows.sort((a, b) {
+        final timeOrder = _examCreatedAt(b).compareTo(_examCreatedAt(a));
+        if (timeOrder != 0) return timeOrder;
+        return (_isActiveExam(b) ? 1 : 0).compareTo(_isActiveExam(a) ? 1 : 0);
+      });
+      final items = sourceRows.map((row) {
         final id = int.tryParse(
               (row['exam_id'] ?? row['examId'] ?? row['id'] ?? '').toString(),
             ) ??
@@ -182,7 +228,15 @@ class _ExamsPageState extends State<ExamsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final visible = filter == 0 ? _exams : filter == 1 ? _exams.where((e) => e.status == 'آماده شروع').toList() : _exams.where((e) => e.status == 'تکمیل نشده').toList();
+    final filtered = filter == 0 ? _exams : filter == 1 ? _exams.where((e) => e.status == 'آماده شروع').toList() : _exams.where((e) => e.status == 'تکمیل نشده').toList();
+    final query = _searchQuery.trim().toLowerCase();
+    final visible = query.isEmpty
+        ? filtered
+        : filtered.where((exam) =>
+            exam.title.toLowerCase().contains(query) ||
+            exam.subtitle.toLowerCase().contains(query) ||
+            exam.level.toLowerCase().contains(query) ||
+            (exam.id?.toString().contains(query) ?? false)).toList();
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -212,7 +266,42 @@ class _ExamsPageState extends State<ExamsPage> {
                               ),
                             ),
                             IconButton(
-                              onPressed: _loadExams,
+                              onPressed: () async {
+                                final query = await showDialog<String>(
+                                  context: context,
+                                  builder: (dialogContext) => Directionality(
+                                    textDirection: TextDirection.rtl,
+                                    child: AlertDialog(
+                                      title: const Text('جست‌وجوی آزمون'),
+                                      content: TextField(
+                                        controller: _searchController,
+                                        autofocus: true,
+                                        decoration: const InputDecoration(
+                                          hintText: 'نام آزمون، موضوع یا شناسه',
+                                          prefixIcon: Icon(Icons.search_rounded),
+                                        ),
+                                        onSubmitted: (value) => Navigator.pop(dialogContext, value),
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () => Navigator.pop(dialogContext, ''),
+                                          child: const Text('پاک کردن'),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () => Navigator.pop(dialogContext, _searchController.text),
+                                          child: const Text('جست‌وجو'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                                if (query != null && mounted) {
+                                  setState(() {
+                                    _searchQuery = query;
+                                    _searchController.text = query;
+                                  });
+                                }
+                              },
                               icon: const Icon(
                                 Icons.search_rounded,
                                 color: ExamColors.textPrimary,
