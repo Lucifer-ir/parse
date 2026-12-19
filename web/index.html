@@ -14,75 +14,16 @@
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="manifest" href="manifest.json">
   <title>پلاریس پارسه | Polaris Parseh</title>
-  <style>
-    #pwa-update-banner{position:fixed;z-index:99999;left:16px;right:16px;bottom:16px;display:none;align-items:center;gap:12px;padding:14px 16px;border-radius:16px;background:#102b2b;color:#fff;box-shadow:0 10px 35px #0003;font:14px system-ui,sans-serif;direction:rtl}
-    #pwa-update-banner.show{display:flex}
-    #pwa-update-banner .message{flex:1;line-height:1.6}
-    #pwa-update-banner button{border:0;border-radius:10px;padding:10px 16px;background:#00a37a;color:#fff;font-weight:700;cursor:pointer;white-space:nowrap}
-    #pwa-update-banner button:disabled{opacity:.65;cursor:wait}
-  </style>
 </head>
 <body>
-  <div id="pwa-update-banner" role="status" aria-live="polite">
-    <span class="message">نسخه جدید پلاریس آماده است.</span>
-    <button id="pwa-update-button" type="button">بروزرسانی</button>
-  </div>
   <script>
-    (() => {
-      if (!('serviceWorker' in navigator)) return;
-
-      let waitingWorker = null;
-      let refreshing = false;
-      const banner = document.getElementById('pwa-update-banner');
-      const updateButton = document.getElementById('pwa-update-button');
-
-      const showUpdate = (worker) => {
-        waitingWorker = worker;
-        banner.classList.add('show');
-      };
-
-      updateButton.addEventListener('click', () => {
-        if (!waitingWorker) return;
-        updateButton.disabled = true;
-        updateButton.textContent = 'در حال بروزرسانی…';
-        waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+    // Register the PWA service worker relative to Flutter's configured base path.
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js')
+          .catch((error) => console.warn('Parse service worker registration failed:', error));
       });
-
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (refreshing) return;
-        refreshing = true;
-        window.location.reload();
-      });
-
-      window.addEventListener('load', async () => {
-        try {
-          const registration = await navigator.serviceWorker.register('sw.js', {
-            scope: './',
-            updateViaCache: 'none'
-          });
-
-          if (registration.waiting && navigator.serviceWorker.controller) {
-            showUpdate(registration.waiting);
-          }
-
-          registration.addEventListener('updatefound', () => {
-            const installingWorker = registration.installing;
-            if (!installingWorker) return;
-            installingWorker.addEventListener('statechange', () => {
-              if (installingWorker.state === 'installed' &&
-                  navigator.serviceWorker.controller) {
-                showUpdate(installingWorker);
-              }
-            });
-          });
-
-          // Check for a newly deployed version whenever the app is opened.
-          await registration.update();
-        } catch (error) {
-          console.warn('Parse service worker registration failed:', error);
-        }
-      });
-    })();
+    }
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>

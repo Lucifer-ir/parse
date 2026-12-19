@@ -1,9 +1,9 @@
 {
-  "id": "./",
+  "id": "/parse/",
   "name": "پلاریس پارسه | Polaris Parseh",
   "short_name": "پلاریس",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "/parse/",
+  "scope": "/parse/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
