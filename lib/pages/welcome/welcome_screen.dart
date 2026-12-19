@@ -59,7 +59,7 @@ class WelcomeScreen extends StatelessWidget {
                             padding: const EdgeInsets.only(top: 20),
                             child: Center(
                               child: Image.asset(
-                                'assets/images/logo-parse.png',
+                                'assets/images/Parseh_Language_Academy-2.png',
                                 width: 76,
                                 height: 76,
                                 fit: BoxFit.contain,

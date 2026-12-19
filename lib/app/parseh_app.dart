@@ -142,7 +142,7 @@ class _SplashScreenState extends State<SplashScreen>
                 child: ScaleTransition(
                   scale: _scale,
                   child: Image.asset(
-                    'assets/images/logo-parse.png',
+                    'assets/images/Parseh Language Academy AI.png',
                     width: 120,
                     height: 120,
                     fit: BoxFit.contain,
@@ -314,7 +314,7 @@ class _BrandHeader extends StatelessWidget {
     return Column(
       children: [
         Image.asset(
-          'assets/images/logo-parse.png',
+          'assets/images/Parseh_Language_Academy-2.png',
           width: 88,
           height: 88,
           fit: BoxFit.contain,
@@ -565,7 +565,7 @@ class _PageShell extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 480),
               child: Column(
                 children: [
-                  Image.asset('assets/images/logo-parse.png', width: 58, height: 58),
+                  Image.asset('assets/images/Parseh_Language_Academy-2.png', width: 58, height: 58),
                   const SizedBox(height: 18),
                   Text(title, textDirection: TextDirection.rtl, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: kInk)),
                   const SizedBox(height: 6),
