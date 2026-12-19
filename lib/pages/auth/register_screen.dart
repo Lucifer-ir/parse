@@ -401,7 +401,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     // ── لوگو و عنوان ──
                                     Center(
                                       child: Image.asset(
-                                        'assets/images/logo-parse.png',
+                                        'assets/images/Parseh_Language_Academy-2.png',
                                         width: 64,
                                         height: 64,
                                         fit: BoxFit.contain,
@@ -425,7 +425,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     ),
                                     const SizedBox(height: 16),
                                     const Text(
-                                      'ثبت‌نام در پارسه',
+                                      'ثبت‌نام در پلاریس',
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                         fontSize: 24,

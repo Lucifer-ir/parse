@@ -159,6 +159,7 @@ class _ExamsPageState extends State<ExamsPage> {
   List<ExamItem> _exams = [];
   bool _loading = true;
   String? _error;
+  String _bestResult = '—';
 
   @override
   void initState() {
@@ -174,12 +175,28 @@ class _ExamsPageState extends State<ExamsPage> {
       try {
         final resultsResponse = await ParseApi.get('student/results');
         final resultsData = ParseApi.dataMap(resultsResponse);
-        final examResults = resultsData['exams'];
+        final examResults = resultsData['exams'] ?? resultsData['results'] ?? resultsData['items'] ?? resultsData['data'];
         if (examResults is List) {
+          double? bestValue;
+          var bestIsPercent = false;
           for (final result in examResults.whereType<Map>()) {
-            final examId = int.tryParse((result['exam_id'] ?? '').toString());
+            final examId = int.tryParse((result['exam_id'] ?? result['examId'] ?? '').toString());
             final responseId = int.tryParse((result['response_id'] ?? result['id'] ?? '').toString());
             if (examId != null && responseId != null) responseIds.putIfAbsent(examId, () => responseId);
+
+            double? parseScore(dynamic value) => value is num ? value.toDouble() : double.tryParse(value?.toString() ?? '');
+            final percent = parseScore(result['score_percent'] ?? result['percentage'] ?? result['percent']);
+            final score = parseScore(result['score'] ?? result['final_score'] ?? result['obtained_score']);
+            final maximum = parseScore(result['max_score'] ?? result['total_score'] ?? result['maximum_score']);
+            final candidate = percent ?? (score != null && maximum != null && maximum > 0 ? score / maximum * 100 : score);
+            final candidateIsPercent = percent != null || (score != null && maximum != null && maximum > 0);
+            if (candidate != null && (bestValue == null || candidate > bestValue)) {
+              bestValue = candidate;
+              bestIsPercent = candidateIsPercent;
+            }
+          }
+          if (bestValue != null) {
+            _bestResult = bestValue.toStringAsFixed(bestValue == bestValue.roundToDouble() ? 0 : 1) + (bestIsPercent ? '٪' : '');
           }
         }
       } catch (_) {
@@ -327,7 +344,7 @@ class _ExamsPageState extends State<ExamsPage> {
                           ),
                         ),
                         const SizedBox(height: 18),
-                        _ExamSummary(exams: _exams),
+                        _ExamSummary(exams: _exams, bestResult: _bestResult),
                         const SizedBox(height: 22),
                         _FilterRow(
                           selected: filter,
@@ -415,7 +432,8 @@ class _ExamsPageState extends State<ExamsPage> {
 
 class _ExamSummary extends StatelessWidget {
   final List<ExamItem> exams;
-  const _ExamSummary({required this.exams});
+  final String bestResult;
+  const _ExamSummary({required this.exams, required this.bestResult});
 
   @override
   Widget build(BuildContext context) {
@@ -473,7 +491,7 @@ class _ExamSummary extends StatelessWidget {
             const SizedBox(height: 16),
             Row(children: [
               Expanded(child: _SummaryValue(value: ready.toString(), label: 'آماده شروع', icon: Icons.event_available_rounded)),
-              const Expanded(child: _SummaryValue(value: '—', label: 'بهترین نتیجه', icon: Icons.star_rounded)),
+              Expanded(child: _SummaryValue(value: bestResult, label: 'بهترین نتیجه', icon: Icons.star_rounded)),
               Expanded(child: _SummaryValue(value: completed.toString(), label: 'تکمیل‌شده', icon: Icons.task_alt_rounded)),
             ]),
           ],

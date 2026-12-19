@@ -32,7 +32,7 @@ class ParsehApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'پارسه | آموزشگاه زبان',
+      title: 'پلاریس پارسه | Polaris Parseh',
       theme: ThemeData(
         useMaterial3: true,
         fontFamily: 'Estedad',
@@ -158,7 +158,7 @@ class _SplashScreenState extends State<SplashScreen>
                 child: Column(
                   children: [
                     const Text(
-                      'پارسه',
+                      'پلاریس',
                       textDirection: TextDirection.rtl,
                       style: TextStyle(
                         fontSize: 30,
@@ -168,7 +168,7 @@ class _SplashScreenState extends State<SplashScreen>
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      'LANGUAGE ACADEMY',
+                      'POLARIS PARSEH',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -505,7 +505,7 @@ class _RegisterPageState extends State<RegisterPage> {
 
   @override
   Widget build(BuildContext context) => _PageShell(
-        title: 'ثبت‌نام در پارسه',
+        title: 'ثبت‌نام در پلاریس',
         subtitle: 'مرحله ${_step + 1} از 3',
         child: Form(key: _formKey, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           LinearProgressIndicator(value: (_step + 1) / 3, color: kGreen, backgroundColor: kLine),

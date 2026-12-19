@@ -195,7 +195,7 @@ class WelcomeScreen extends StatelessWidget {
                                 const SizedBox(height: 18),
 
                                 const Text(
-                                  'با ادامه، قوانین و شرایط استفاده از پارسه را می‌پذیرم.',
+                                  'با ادامه، قوانین و شرایط استفاده از پلاریس را می‌پذیرم.',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 12,

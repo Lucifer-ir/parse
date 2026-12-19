@@ -340,9 +340,9 @@ class _SettingsPageState extends State<SettingsPage> {
                           _ActionTile(
                             icon: Icons.info_outline_rounded,
                             iconColor: SettingsColors.primary,
-                            title: 'درباره پارسه',
+                            title: 'درباره پلاریس',
                             subtitle: 'نسخه ۱.۰.۰',
-                            onTap: () => _showInfoDialog(context, 'درباره پارسه', 'پارسه، سامانه آموزش و ارزیابی زبان است. نسخه برنامه: ۱.۰.۰.'),
+                            onTap: () => _showInfoDialog(context, 'درباره پلاریس', 'پلاریس، سامانه آموزش و ارزیابی زبان است. نسخه برنامه: ۱.۰.۰.'),
                           ),
                           _Divider(),
                           _ActionTile(
@@ -370,7 +370,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       // ── کپی‌رایت ──
                       const Center(
                         child: Text(
-                          'پارسه © ۱۴۰۳ · ساخته شده با ❤',
+                          'پلاریس © ۱۴۰۳ · ساخته شده با ❤',
                           style: TextStyle(
                             color: SettingsColors.textGray,
                             fontSize: 10,

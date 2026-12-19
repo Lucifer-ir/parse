@@ -134,7 +134,7 @@ class _LoginScreenState extends State<LoginScreen> {
       await prefs.setString('parse_saved_password', _password.text);
       if (!mounted) return;
       setState(() => _loading = false);
-      _showInContainerSnack('ورود موفق! به پارسه خوش آمدی 👋');
+      _showInContainerSnack('ورود موفق! به پلاریس خوش آمدی 👋');
       Future<void>.delayed(const Duration(milliseconds: 500), () { if (mounted) Navigator.of(context).pushReplacementNamed(AppRoutes.dashboard); });
     } catch (e) {
       if (!mounted) return;
@@ -202,7 +202,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                           const SizedBox(height: 4),
                                           Center(
                                             child: Image.asset(
-                                              'assets/images/logo-parse.png',
+                                              'assets/images/Parseh_Language_Academy-2.png',
                                               width: 72,
                                               height: 72,
                                               fit: BoxFit.contain,
@@ -228,13 +228,20 @@ class _LoginScreenState extends State<LoginScreen> {
                                           ),
                                           const SizedBox(height: 20),
                                           const Text(
-                                            'ورود به پارسه',
+                                            'ورود به پلاریس',
                                             textAlign: TextAlign.center,
                                             style: TextStyle(
                                               fontSize: 24,
                                               fontWeight: FontWeight.w800,
                                               color: kInk,
                                             ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          const Text(
+                                            'POLARIS PARSEH',
+                                            textAlign: TextAlign.center,
+                                            textDirection: TextDirection.ltr,
+                                            style: TextStyle(fontSize: 11, letterSpacing: 2.2, fontWeight: FontWeight.w700, color: kGreenDeep),
                                           ),
                                           const SizedBox(height: 8),
                                           const Text(

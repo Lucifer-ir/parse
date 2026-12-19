@@ -67,7 +67,7 @@ class ParsePushService {
 
       const channel = AndroidNotificationChannel(
         'parse_notifications',
-        'اعلان‌های پارسه',
+        'اعلان‌های پلاریس',
         description: 'یادآوری آزمون‌ها، تمرین‌ها و نتایج آموزشی',
         importance: Importance.high,
       );
@@ -102,7 +102,7 @@ class ParsePushService {
       const NotificationDetails(
         android: AndroidNotificationDetails(
           'parse_notifications',
-          'اعلان‌های پارسه',
+          'اعلان‌های پلاریس',
           channelDescription: 'یادآوری آزمون‌ها، تمرین‌ها و نتایج آموزشی',
           importance: Importance.high,
           priority: Priority.high,

@@ -107,7 +107,7 @@ class ParseApi {
     } on TimeoutException {
       throw ApiException('پاسخ سرور بیش از حد طول کشید. اتصال اینترنت را بررسی و دوباره تلاش کنید.');
     } catch (_) {
-      throw ApiException('ارتباط با سرور پارسه برقرار نشد. آدرس API یا اینترنت را بررسی کنید.');
+      throw ApiException('ارتباط با سرور پلاریس برقرار نشد. آدرس API یا اینترنت را بررسی کنید.');
     }
   }
 
