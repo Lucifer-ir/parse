@@ -155,6 +155,126 @@ class _ExamResultPageState extends State<ExamResultPage> {
     );
   }
 
+
+  Map<String, dynamic> get studentAnalysis {
+    final raw = report['student_analysis_json'] ?? report['student_analysis'];
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) return Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+    }
+    return {};
+  }
+
+  List<String> _coachingItems(dynamic raw) {
+    if (raw is! List) return [];
+    return raw.map((item) {
+      if (item is String) return item;
+      if (item is Map) return value(item['title'] ?? item['text'] ?? item['description'] ?? item['reason'] ?? item['practice'], '');
+      return item.toString();
+    }).where((item) => item.trim().isNotEmpty).toList();
+  }
+
+  Widget _coachingCard(String title, Map<String, dynamic> data, IconData icon) {
+    final score = number(data['score']);
+    final analysisText = value(data['analysis'], '');
+    final evidence = value(data['evidence'], '');
+    final strengths = _coachingItems(data['strengths']);
+    final improvements = _coachingItems(data['needs_improvement'] ?? data['weaknesses']);
+    if (score == null && analysisText.isEmpty && evidence.isEmpty && strengths.isEmpty && improvements.isEmpty) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: line)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Icon(icon, color: primary, size: 19), const SizedBox(width: 8),
+          Expanded(child: Text(title, style: const TextStyle(color: ink, fontWeight: FontWeight.w900, fontSize: 13))),
+          if (score != null) Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(color: primary.withOpacity(.1), borderRadius: BorderRadius.circular(20)),
+            child: Text('${score.toStringAsFixed(0)} از ۱۰۰', style: const TextStyle(color: primary, fontSize: 11, fontWeight: FontWeight.w900)),
+          ) else const Text('داده کافی نیست', style: TextStyle(color: muted, fontSize: 10)),
+        ]),
+        if (analysisText.isNotEmpty) ...[const SizedBox(height: 9), Text(analysisText, style: const TextStyle(color: ink, fontSize: 12, height: 1.8))],
+        if (evidence.isNotEmpty) ...[const SizedBox(height: 6), Text('مبنای ارزیابی: $evidence', style: const TextStyle(color: muted, fontSize: 10, height: 1.7))],
+        if (strengths.isNotEmpty) ...[const SizedBox(height: 8), const Text('نقاط قوت', style: TextStyle(color: Color(0xFF168653), fontSize: 11, fontWeight: FontWeight.w900)), ...strengths.map((x) => Padding(padding: const EdgeInsets.only(top: 4), child: Text('• $x', style: const TextStyle(color: ink, fontSize: 11, height: 1.7))))],
+        if (improvements.isNotEmpty) ...[const SizedBox(height: 8), const Text('نیازمند بهبود', style: TextStyle(color: Color(0xFFD97706), fontSize: 11, fontWeight: FontWeight.w900)), ...improvements.map((x) => Padding(padding: const EdgeInsets.only(top: 4), child: Text('• $x', style: const TextStyle(color: ink, fontSize: 11, height: 1.7))))],
+      ]),
+    );
+  }
+
+  Widget _studentCoachingSection() {
+    final data = studentAnalysis;
+    if (data.isEmpty) return const Padding(
+      padding: EdgeInsets.only(top: 12),
+      child: InfoBox(text: 'تحلیل اختصاصی مهارت‌های شما هنوز آماده نشده است. ممکن است فرایند تحلیل هوشمند در حال انجام باشد یا سرویس موقتاً در دسترس نبوده باشد.'),
+    );
+    final grammar = data['grammar'] is Map ? Map<String, dynamic>.from(data['grammar']) : <String, dynamic>{};
+    final skills = data['skills'] is Map ? Map<String, dynamic>.from(data['skills']) : <String, dynamic>{};
+    final scoreMap = data['skill_scores'] is Map ? Map<String, dynamic>.from(data['skill_scores']) : <String, dynamic>{};
+    final examples = grammar['examples'] is List ? grammar['examples'] as List : <dynamic>[];
+    final improvements = data['priority_improvements'];
+    Map<String, dynamic> skill(String key) => skills[key] is Map
+        ? Map<String, dynamic>.from(skills[key])
+        : <String, dynamic>{'score': scoreMap[key]};
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const SizedBox(height: 24),
+      const Text('تحلیل اختصاصی عملکرد شما', style: TextStyle(color: ink, fontSize: 16, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 6),
+      const Text('این ارزیابی جدا از نمره خام آزمون است و فقط مهارت‌هایی را امتیازدهی می‌کند که در آزمون شواهد کافی داشته‌اند.', style: TextStyle(color: muted, fontSize: 11, height: 1.7)),
+      if (value(data['student_summary'], '') != '') ...[
+        const SizedBox(height: 10),
+        Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFFEFF8F6), borderRadius: BorderRadius.circular(13)), child: Text(value(data['student_summary']), style: const TextStyle(color: ink, fontSize: 12, height: 1.9))),
+      ],
+      _coachingCard('گرامر (اولویت اصلی ارزیابی)', grammar, Icons.rule_rounded),
+      _coachingCard('واژگان', skill('vocabulary'), Icons.menu_book_rounded),
+      _coachingCard('درک مطلب و Reading', skill('reading'), Icons.chrome_reader_mode_outlined),
+      _coachingCard('شنیداری و Listening', skill('listening'), Icons.headphones_rounded),
+      _coachingCard('گفتاری و Speaking', skill('speaking'), Icons.record_voice_over_rounded),
+      _coachingCard('نوشتن و Writing', skill('writing'), Icons.edit_note_rounded),
+      _coachingCard('تلفظ', skill('pronunciation'), Icons.graphic_eq_rounded),
+      if (examples.isNotEmpty) ...[
+        const SizedBox(height: 14),
+        const Text('نمونه‌های گرامری و اصلاح آن‌ها', style: TextStyle(color: ink, fontWeight: FontWeight.w900, fontSize: 13)),
+        ...examples.whereType<Map>().map((item) => Container(
+          margin: const EdgeInsets.only(top: 8), padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: line)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('پاسخ شما: ${value(item['student_form'])}', style: const TextStyle(color: Color(0xFFD94B55), fontSize: 11)),
+            const SizedBox(height: 4),
+            Text('شکل صحیح: ${value(item['correct_form'])}', style: const TextStyle(color: Color(0xFF168653), fontSize: 11, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 5),
+            Text(value(item['explanation']), style: const TextStyle(color: ink, fontSize: 11, height: 1.7)),
+          ]),
+        )),
+      ],
+      if (improvements is List && improvements.isNotEmpty) ...[
+        const SizedBox(height: 14),
+        const Text('اولویت‌های بهبود و تمرین', style: TextStyle(color: ink, fontWeight: FontWeight.w900, fontSize: 13)),
+        ...improvements.whereType<Map>().map((item) => Container(
+          margin: const EdgeInsets.only(top: 8), padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: line)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(value(item['title']), style: const TextStyle(color: ink, fontWeight: FontWeight.w900, fontSize: 12)),
+            const SizedBox(height: 5),
+            Text(value(item['reason']), style: const TextStyle(color: muted, fontSize: 11, height: 1.7)),
+            if (value(item['practice'], '') != '') ...[
+              const SizedBox(height: 5),
+              Text('تمرین پیشنهادی: ${value(item['practice'])}', style: const TextStyle(color: primary, fontSize: 11, height: 1.7)),
+            ],
+          ]),
+        )),
+      ],
+      if (value(data['study_plan'], '') != '') ...[
+        const SizedBox(height: 12),
+        _analysisSection('برنامه پیشنهادی مطالعه', [data['study_plan']], Icons.event_note_rounded, const Color(0xFF426B9A)),
+      ],
+    ]);
+  }
+
   Widget body() {
     final score = number(report['score']);
     final maxScore = number(report['max_score'] ?? report['total_score']);
@@ -222,6 +342,7 @@ class _ExamResultPageState extends State<ExamResultPage> {
             padding: EdgeInsets.only(top: 10),
             child: InfoBox(text: 'تحلیل هوشمند این آزمون هنوز در کارنامه ثبت نشده است. پس از تکمیل فرایند تحلیل، نتیجه در همین بخش نمایش داده می‌شود.'),
           ),
+        _studentCoachingSection(),
         if (widget.showAnswers) ...[
           const SizedBox(height: 22),
           const Text('پاسخ‌ها و بازخورد سؤال‌ها', style: TextStyle(color: ink, fontSize: 16, fontWeight: FontWeight.w900)),
