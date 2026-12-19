@@ -82,6 +82,77 @@ class _ExamResultPageState extends State<ExamResultPage> {
     ),
   );
 
+  Map<String, dynamic> get analysis {
+    final raw = report['analysis'] ??
+        report['analysis_json'] ??
+        report['exam_analysis'] ??
+        report['ai_analysis'];
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) return Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+    }
+    return {};
+  }
+
+  List<dynamic> _analysisList(Iterable<String> keys) {
+    for (final key in keys) {
+      final raw = analysis[key];
+      if (raw is List) return raw;
+      if (raw is String && raw.trim().isNotEmpty) return [raw];
+    }
+    return [];
+  }
+
+  String _analysisText(dynamic item) {
+    if (item is String) return item;
+    if (item is Map) {
+      return value(item['title'] ?? item['name'] ?? item['skill'] ??
+          item['text'] ?? item['description'] ?? item['feedback'] ??
+          item['recommendation'] ?? item['message'], '');
+    }
+    return item?.toString() ?? '';
+  }
+
+  Widget _analysisSection(String title, List<dynamic> items, IconData icon,
+      Color color, {String? emptyText}) {
+    final usable = items.map(_analysisText).where((e) => e.trim().isNotEmpty).toList();
+    if (usable.isEmpty && emptyText == null) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: line),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 8),
+          Expanded(child: Text(title, style: const TextStyle(
+            color: ink, fontSize: 14, fontWeight: FontWeight.w900))),
+        ]),
+        const SizedBox(height: 10),
+        if (usable.isEmpty)
+          Text(emptyText!, style: const TextStyle(color: muted, fontSize: 12, height: 1.8))
+        else
+          ...usable.map((item) => Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(width: 6, height: 6, margin: const EdgeInsets.only(top: 7),
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+              const SizedBox(width: 9),
+              Expanded(child: Text(item, style: const TextStyle(
+                color: ink, fontSize: 12, height: 1.8))),
+            ]),
+          )),
+      ]),
+    );
+  }
+
   Widget body() {
     final score = number(report['score']);
     final maxScore = number(report['max_score'] ?? report['total_score']);
@@ -89,6 +160,15 @@ class _ExamResultPageState extends State<ExamResultPage> {
       (score != null && maxScore != null && maxScore > 0 ? score / maxScore * 100 : null);
     final status = value(report['status'], 'ثبت‌شده');
     final title = value(report['exam_title'] ?? report['title'], 'آزمون');
+    final ai = analysis;
+    final strengths = _analysisList(['strengths', 'strong_points', 'positive_points', 'strength_areas']);
+    final improvements = _analysisList([
+      'needs_improvement', 'areas_to_improve', 'improvement_areas',
+      'weaknesses', 'weak_points', 'recommendations', 'suggestions',
+    ]);
+    final summary = value(ai['summary'] ?? ai['overall_feedback'] ??
+      ai['overall_assessment'] ?? ai['general_analysis'] ?? ai['feedback'], '');
+    final hasAnalysis = ai.isNotEmpty;
     return RefreshIndicator(
       onRefresh: load,
       color: primary,
@@ -115,6 +195,31 @@ class _ExamResultPageState extends State<ExamResultPage> {
           const SizedBox(width: 9),
           metric('وضعیت', status, Icons.fact_check_outlined),
         ]),
+        const SizedBox(height: 22),
+        const Text('تحلیل کامل آزمون', style: TextStyle(color: ink, fontSize: 16, fontWeight: FontWeight.w900)),
+        if (hasAnalysis) ...[
+          if (summary.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(padding: const EdgeInsets.all(15),
+              decoration: BoxDecoration(color: const Color(0xFFEFF8F6),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFD8EEEA))),
+              child: Text(summary, style: const TextStyle(color: ink, fontSize: 12, height: 1.9))),
+          ],
+          _analysisSection('نقاط قوت شما', strengths, Icons.trending_up_rounded,
+            const Color(0xFF168653), emptyText: 'نقطه قوت مشخصی در تحلیل ثبت نشده است.'),
+          _analysisSection('بخش‌های نیازمند بهبود', improvements,
+            Icons.track_changes_rounded, const Color(0xFFD97706),
+            emptyText: 'مورد مشخصی برای بهبود در تحلیل ثبت نشده است.'),
+          _analysisSection('پیشنهادهای آموزشی', _analysisList([
+            'learning_recommendations', 'study_recommendations',
+            'action_items', 'next_steps', 'practice_suggestions',
+          ]), Icons.lightbulb_outline_rounded, const Color(0xFF426B9A)),
+        ] else
+          const Padding(
+            padding: EdgeInsets.only(top: 10),
+            child: InfoBox(text: 'تحلیل هوشمند این آزمون هنوز در کارنامه ثبت نشده است. پس از تکمیل فرایند تحلیل، نتیجه در همین بخش نمایش داده می‌شود.'),
+          ),
         if (widget.showAnswers) ...[
           const SizedBox(height: 22),
           const Text('پاسخ‌ها و بازخورد سؤال‌ها', style: TextStyle(color: ink, fontSize: 16, fontWeight: FontWeight.w900)),
@@ -123,9 +228,6 @@ class _ExamResultPageState extends State<ExamResultPage> {
             const InfoBox(text: 'جزئیات پاسخ‌های این آزمون هنوز از سرور دریافت نشده است.')
           else
             ...List.generate(answers.length, (i) => answerCard(i, answers[i])),
-        ] else ...[
-          const SizedBox(height: 14),
-          const InfoBox(text: 'برای مشاهده پاسخ هر سؤال و پاسخ صحیح، گزینه «بررسی آزمون» را انتخاب کنید.'),
         ],
       ]),
     );
