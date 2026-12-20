@@ -202,14 +202,14 @@ class _LoginScreenState extends State<LoginScreen> {
                                           const SizedBox(height: 4),
                                           Center(
                                             child: Image.asset(
-                                              'assets/images/Parseh_Language_Academy-2.png',
-                                              width: 72,
-                                              height: 72,
+                                              'assets/images/ef.webp',
+                                              width: 108,
+                                              height: 108,
                                               fit: BoxFit.contain,
                                               errorBuilder: (_, __, ___) {
                                                 return Container(
-                                                  width: 72,
-                                                  height: 72,
+                                                  width: 108,
+                                                  height: 108,
                                                   decoration: BoxDecoration(
                                                     color: kGreen
                                                         .withValues(alpha: .1),
@@ -219,7 +219,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                                   ),
                                                   child: const Icon(
                                                     Icons.school_rounded,
-                                                    size: 38,
+                                                    size: 48,
                                                     color: kGreen,
                                                   ),
                                                 );
