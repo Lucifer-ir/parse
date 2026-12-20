@@ -51,7 +51,7 @@ class _TopHeaderState extends State<TopHeader> with SingleTickerProviderStateMix
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
           child: Row(
             children: [
-              Image.asset('assets/images/Parseh_Language_Academy-2.png', width: 64, height: 64),
+              Image.asset('assets/images/Parseh_Language_Academy-2.png', width: 82, height: 82, fit: BoxFit.contain),
               const Spacer(),
               _HeaderIcon(
                 icon: Icons.person_outline,
