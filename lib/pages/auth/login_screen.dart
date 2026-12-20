@@ -202,7 +202,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                           const SizedBox(height: 4),
                                           Center(
                                             child: Image.asset(
-                                              'assets/images/ef.webp',
+                                              'assets/images/ef.png',
                                               width: 108,
                                               height: 108,
                                               fit: BoxFit.contain,
