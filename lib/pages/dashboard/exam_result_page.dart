@@ -288,6 +288,82 @@ class _ExamResultPageState extends State<ExamResultPage> {
     ]);
   }
 
+  String _skillLabel(String key) {
+    switch (key.toLowerCase().trim()) {
+      case 'listening': case 'listen': case 'aural_comprehension': case 'شنیداری': return 'Listening';
+      case 'speaking': case 'speak': case 'oral_fluency': case 'گفتاری': return 'Speaking';
+      case 'reading': case 'read': case 'comprehension': case 'درک مطلب': return 'Reading';
+      case 'writing': case 'write': case 'نوشتاری': return 'Writing';
+      case 'grammar': case 'گرامر': return 'Grammar';
+      case 'vocabulary': case 'vocab': case 'واژگان': return 'Vocabulary';
+      case 'pronunciation': case 'تلفظ': return 'Pronunciation';
+      default: return key.isEmpty ? 'سایر' : key;
+    }
+  }
+
+  Map<String, Map<String, double>> get skillStats {
+    dynamic raw = report['skill_percentages'] ?? report['skill_scores'] ?? report['skills_breakdown'] ?? report['skill_breakdown'];
+    if (raw is String) { try { raw = jsonDecode(raw); } catch (_) { raw = null; } }
+    final result = <String, Map<String, double>>{};
+    if (raw is Map) {
+      raw.forEach((key, item) {
+        final map = item is Map ? Map<String, dynamic>.from(item) : <String, dynamic>{'percent': item};
+        final earned = number(map['earned'] ?? map['score'] ?? map['points'] ?? map['earned_score']);
+        final max = number(map['max'] ?? map['max_score'] ?? map['total'] ?? map['total_points']);
+        final supplied = number(map['percent'] ?? map['percentage'] ?? map['score_percent']);
+        final percent = supplied ?? (earned != null && max != null && max > 0 ? earned / max * 100 : null);
+        if (percent == null) return;
+        result[_skillLabel(key.toString())] = {'percent': percent.clamp(0, 100).toDouble(), if (earned != null) 'earned': earned, if (max != null) 'max': max};
+      });
+    }
+    if (result.isEmpty) {
+      final aggregate = <String, Map<String, double>>{};
+      for (final row in answers) {
+        final skill = _skillLabel(value(row['skill'] ?? row['skill_name'] ?? row['question_skill'], ''));
+        final earned = number(row['score'] ?? row['earned_score']);
+        final max = number(row['max_score'] ?? row['points'] ?? row['question_points']);
+        if (earned == null || max == null || max <= 0) continue;
+        aggregate.putIfAbsent(skill, () => {'earned': 0, 'max': 0});
+        aggregate[skill]!['earned'] = aggregate[skill]!['earned']! + earned;
+        aggregate[skill]!['max'] = aggregate[skill]!['max']! + max;
+      }
+      aggregate.forEach((key, v) {
+        if (v['max']! > 0) result[key] = {'percent': (v['earned']! / v['max']! * 100).clamp(0, 100).toDouble(), 'earned': v['earned']!, 'max': v['max']!};
+      });
+    }
+    return result;
+  }
+
+  Widget _skillPerformanceSection() {
+    final stats = skillStats;
+    if (stats.isEmpty) return const SizedBox.shrink();
+    final entries = stats.entries.toList()..sort((a, b) => a.value['percent']!.compareTo(b.value['percent']!));
+    return Container(
+      margin: const EdgeInsets.only(top: 14), padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: line)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [const Icon(Icons.insights_rounded, color: primary, size: 21), const SizedBox(width: 8), const Expanded(child: Text('عملکرد مهارت‌ها در این آزمون', style: TextStyle(color: ink, fontWeight: FontWeight.w900, fontSize: 14))), Text('${entries.length} مهارت', style: const TextStyle(color: muted, fontSize: 10))]),
+        const SizedBox(height: 8),
+        const Text('درصد هر مهارت بر اساس نمره‌های ثبت‌شده همین آزمون محاسبه شده است.', style: TextStyle(color: muted, fontSize: 10, height: 1.7)),
+        const SizedBox(height: 14),
+        ...entries.map((entry) {
+          final percent = entry.value['percent']!;
+          final color = percent >= 80 ? const Color(0xFF168653) : percent >= 60 ? primary : const Color(0xFFD97706);
+          final earned = entry.value['earned']; final max = entry.value['max'];
+          final scoreText = earned != null && max != null ? '${earned.toStringAsFixed(earned % 1 == 0 ? 0 : 1)} از ${max.toStringAsFixed(max % 1 == 0 ? 0 : 1)}' : 'نمره ثبت‌شده';
+          return Padding(padding: const EdgeInsets.only(bottom: 15), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [Expanded(child: Text(entry.key, style: const TextStyle(color: ink, fontSize: 12, fontWeight: FontWeight.w800))), Text(scoreText, style: const TextStyle(color: muted, fontSize: 10)), const SizedBox(width: 10), Text('${percent.toStringAsFixed(0)}٪', style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w900))]),
+            const SizedBox(height: 7),
+            ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(value: percent / 100, minHeight: 8, backgroundColor: const Color(0xFFF0F3F4), color: color)),
+            const SizedBox(height: 4),
+            Text(percent >= 80 ? 'نقطه قوت' : percent < 60 ? 'نیازمند تمرین بیشتر' : 'عملکرد متوسط', style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700)),
+          ]));
+        }),
+        const Divider(height: 8, color: line),
+        Row(children: [const Icon(Icons.star_rounded, color: Color(0xFF168653), size: 18), const SizedBox(width: 6), Expanded(child: Text('قوی‌ترین مهارت: ${entries.last.key}', style: const TextStyle(color: ink, fontSize: 11, fontWeight: FontWeight.w800))), if (entries.first.value['percent']! < 60) ...[const Icon(Icons.flag_rounded, color: Color(0xFFD97706), size: 17), const SizedBox(width: 5), Expanded(child: Text('نیازمند تقویت: ${entries.first.key}', style: const TextStyle(color: Color(0xFFD97706), fontSize: 11, fontWeight: FontWeight.w800)))]]),
+      ]),
+    );
+  }
   Widget body() {
     final score = number(report['score']);
     final maxScore = number(report['max_score'] ?? report['total_score']);
@@ -324,6 +400,8 @@ class _ExamResultPageState extends State<ExamResultPage> {
               style: const TextStyle(color: Colors.white70, fontSize: 12)),
           ]),
         ),
+        const SizedBox(height: 14),
+        _skillPerformanceSection(),
         const SizedBox(height: 14),
         Row(children: [
           metric('تعداد پاسخ', answers.length.toString(), Icons.quiz_outlined),
